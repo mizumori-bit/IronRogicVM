@@ -1,0 +1,34 @@
+{
+ "rev": 1,
+ "target_distance": {
+  "base": 220,
+  "energy_diff_adjust": 0.3,
+  "min": 80,
+  "max": 450
+ },
+ "retreat": {
+  "energy_below_pct": 20,
+  "energy_diff_below": -30,
+  "recent_damage_above": 15,
+  "hysteresis_pct": 10,
+  "enemy_near_death_pct": 10
+ },
+ "movement": {
+  "advantage_style": "chase",
+  "disadvantage_wall_style": "wall",
+  "even_under_fire_style": "seesaw",
+  "default_style": "orbit",
+  "orbit_flip_on_hit": true
+ },
+ "radar": {
+  "mode": "lock",
+  "spin_when_lost_turns": 5
+ },
+ "fire": {
+  "predictive": true,
+  "power_close": 3.0,
+  "power_mid": 2.0,
+  "power_far": 1.0,
+  "hold_when_energy_below_pct": 10
+ }
+}

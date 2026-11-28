@@ -1,0 +1,9 @@
+{
+ "frame": "標準フレーム",
+ "armor": "中装甲",
+ "armor_distribution": "全周",
+ "engine": "機動型",
+ "weapon": "中口径砲",
+ "sensor": "標準",
+ "aux": []
+}
