@@ -180,5 +180,30 @@ r_c, _ = run_ticks(sel(), sel("ジャマー"), Scanner(), Idle(), 90, (300, 300)
 check("6e3 実戦: 距離500はジャマー相手を捕捉できず、無し相手は捕捉でき、距離350なら捕捉できる",
       scans(r_j) == 0 and scans(r_n) > 0 and scans(r_c) > 0, f"{scans(r_j)}/{scans(r_n)}/{scans(r_c)}")
 
+# センサー3種（VM7）
+mw, mt, mp = mk(sensor="広域", aux=[]), mk(sensor="追尾特化", aux=[]), mk(sensor="受動", aux=[])
+check("7a 受動センサーは scan_arc_free、既存センサーは False",
+      mp["scan_arc_free"] is True and m0["scan_arc_free"] is False and mw["scan_arc_free"] is False)
+check("7b 広域/追尾特化の scan_range が effective_scan_range に反映",
+      effective_scan_range(mw, m0) == 850 and effective_scan_range(mt, m0) == 450 and effective_scan_range(mp, m0) == 500)
+check("7c ジャマーは受動センサーを減衰しない（広域は×0.8、追尾特化は×0.85）",
+      effective_scan_range(mp, mj) == 500 and abs(effective_scan_range(mw, mj) - 680) < 1e-9 and abs(effective_scan_range(mt, mj) - 382.5) < 1e-9)
+class Still:                       # レーダーを動かさない（掃引なし）
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent()
+# A は (600,300) で B が背後(300,300)。レーダーは動かさないので掃引では捕捉できない
+r_p, _ = run_ticks(sel(sensor="受動"), sel(), Still(), Idle(), 60, (600, 300), (300, 300))
+r_s, _ = run_ticks(sel(), sel(), Still(), Idle(), 60, (600, 300), (300, 300))
+r_po, _ = run_ticks(sel(sensor="受動"), sel(), Still(), Idle(), 60, (900, 300), (300, 300))  # 距離600 > 500
+check("7d 受動は掃引なしでも距離内なら検出／標準は検出しない／距離外は検出しない",
+      scans(r_p) > 0 and scans(r_s) == 0 and scans(r_po) == 0, f"{scans(r_p)}/{scans(r_s)}/{scans(r_po)}")
+# 真後ろ: 敵はレーダー方向の反対側
+class Back:
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent(radar_turn_rate=0.0)
+r_b, _ = run_ticks(sel(sensor="受動"), sel(), Back(), Idle(), 60, (600, 300), (300, 300))
+check("7e 受動センサーは敵が背後でも距離内なら検出", scans(r_b) > 0, str(scans(r_b)))
+check("7f 既存センサーの検出は従来どおり（標準は走査で距離500を捕捉）", scans(r_n) > 0 and scans(r_j) == 0)
+
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)

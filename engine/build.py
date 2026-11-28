@@ -86,6 +86,7 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
             "gun_heat_model": "none",   # build weapons are paced by fire_interval only
             "weight": weight, "cost": cost, "power_use": power_use, "power_out": en["power_out"],
             "sensor": selection["sensor"],
+            "scan_arc_free": bool(se.get("arc_free", False)),
         }
         if any(v for k, v in fx.items() if k != "energy_max_bonus"):
             machine["aux_fx"] = fx     # 戦闘中効果（effects.py）。aux 無しの機体には付けない（後方互換）

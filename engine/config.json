@@ -84,7 +84,7 @@
     ],
     "radar_turn_rate": [
       1.0,
-      90.0
+      150.0
     ],
     "energy_max": [
       10.0,

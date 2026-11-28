@@ -307,7 +307,7 @@ class Engine:
                 sweep = norm180(b.radar - orad)
                 rel = norm180(dir_to(b.x, b.y, o.x, o.y) - orad)
                 inside = (-w <= rel <= sweep + w) if sweep >= 0 else (sweep - w <= rel <= w)
-                if inside:
+                if inside or b.m.get("scan_arc_free"):    # 受動センサー: 掃引範囲を問わず距離のみで検出
                     b.scan = {"x": o.x, "y": o.y, "direction": o.body, "speed": o.speed,
                               "energy": o.energy, "energy_max": o.m["energy_max"], "distance": dist,
                               "radius": Ro}
