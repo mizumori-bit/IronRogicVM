@@ -347,34 +347,71 @@ function CustomEditor({
 }) {
   const queryClient = useQueryClient();
   const b = draft.build;
-  const setB = (patch: Partial<BuildSel>) => onChange({ build: { ...b, ...patch }, orders: draft.orders });
-  const setO = (orders: Orders) => onChange({ build: b, orders });
 
   const [presetName, setPresetName] = useState("");
-  const [presetMsg, setPresetMsg] = useState<string | null>(null);
+  // プリセット操作の結果通知。「適用しました」は手編集で構成が変わるまで残し、
+  // どのプリセットが今の構成に反映されているかを行のバッジでも示す。
+  const [presetNotice, setPresetNotice] = useState<{
+    kind: "applied" | "saved" | "error";
+    text: string;
+    presetId?: number;
+  } | null>(null);
+  const [appliedPreset, setAppliedPreset] = useState<{ id: number; name: string } | null>(null);
+
+  // 手編集したら「プリセットを適用した」状態ではなくなるので、バッジと適用通知を消す。
+  const clearApplied = () => {
+    setAppliedPreset(null);
+    setPresetNotice((prev) => (prev?.kind === "applied" ? null : prev));
+  };
+  const setB = (patch: Partial<BuildSel>) => {
+    clearApplied();
+    onChange({ build: { ...b, ...patch }, orders: draft.orders });
+  };
+  const setO = (orders: Orders) => {
+    clearApplied();
+    onChange({ build: b, orders });
+  };
 
   const savePreset = useMutation({
     mutationFn: async () =>
       await api.savePreset({ name: presetName.trim(), build: draft.build, orders: draft.orders }),
     onSuccess: () => {
       setPresetName("");
-      setPresetMsg("プリセットを保存しました");
+      setPresetNotice({ kind: "saved", text: "プリセットを保存しました" });
       void queryClient.invalidateQueries({ queryKey: ["state"] });
     },
-    onError: (e) => setPresetMsg(e instanceof Error ? e.message : String(e)),
+    onError: (e) =>
+      setPresetNotice({ kind: "error", text: e instanceof Error ? e.message : String(e) }),
   });
   const applyPreset = useMutation({
-    mutationFn: async (id: number) => await api.applyPreset({ id }),
-    onSuccess: (res) => {
+    mutationFn: async (preset: { id: number; name: string }) => {
+      const res = await api.applyPreset({ id: preset.id });
+      return { res, preset };
+    },
+    onSuccess: ({ res, preset }) => {
       onPresetLoaded(res.build, res.orders);
+      setAppliedPreset(preset);
+      setPresetNotice({
+        kind: "applied",
+        text: `プリセット「${preset.name}」を適用しました`,
+        presetId: preset.id,
+      });
       void queryClient.invalidateQueries({ queryKey: ["state"] });
     },
-    onError: (e) => setPresetMsg(e instanceof Error ? e.message : String(e)),
+    onError: (e) =>
+      setPresetNotice({ kind: "error", text: e instanceof Error ? e.message : String(e) }),
   });
   const deletePreset = useMutation({
     mutationFn: async (id: number) => await api.deletePreset({ id }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["state"] }),
-    onError: (e) => setPresetMsg(e instanceof Error ? e.message : String(e)),
+    onSuccess: (_res, id) => {
+      setAppliedPreset((prev) => (prev?.id === id ? null : prev));
+      setPresetNotice((prev) =>
+        prev?.kind === "applied" && prev.presetId === id ? null : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (e) =>
+      setPresetNotice({ kind: "error", text: e instanceof Error ? e.message : String(e) }),
   });
 
   const fr = FRAMES[b.frame];
@@ -505,20 +542,49 @@ function CustomEditor({
 
       <div className="border border-[var(--border)] bg-[var(--surface)] p-3">
         <p className="mono text-[11px] tracking-widest text-[var(--dim)]">PRESETS 構成プリセット</p>
+        {presetNotice && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`mt-2 border px-3 py-2 text-sm font-bold ${
+              presetNotice.kind === "error"
+                ? "border-[var(--red)] text-[var(--red)]"
+                : "border-[var(--green)] bg-[var(--surface2)] text-[var(--green)]"
+            }`}
+          >
+            {presetNotice.kind === "error" ? "⚠ " : "✓ "}
+            {presetNotice.text}
+            {presetNotice.kind === "applied" && (
+              <span className="mt-0.5 block text-[11px] font-normal text-[var(--dim)]">
+                装備と戦闘AIに反映されています。構成を手で変えるとこの表示は消えます。
+              </span>
+            )}
+          </p>
+        )}
         {presets.length > 0 && (
           <ul className="mt-2 divide-y divide-[var(--border)]">
             {presets.map((p) => (
               <li key={p.id} className="flex items-center gap-2 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{p.name}</p>
+                  <p className="truncate text-sm font-bold">
+                    {p.name}
+                    {appliedPreset?.id === p.id && (
+                      <span className="mono ml-2 bg-[var(--green)] px-1.5 py-0.5 text-[11px] font-bold text-black">
+                        ✓ 適用中
+                      </span>
+                    )}
+                  </p>
                   <p className="truncate text-[11px] text-[var(--dim)]">{buildSummary(p.build)}</p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => applyPreset.mutate(p.id)}
-                  className="mono border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 text-xs font-bold"
+                  disabled={applyPreset.isPending}
+                  onClick={() => applyPreset.mutate({ id: p.id, name: p.name })}
+                  className="mono border border-[var(--border)] bg-[var(--surface2)] px-3 py-1.5 text-xs font-bold disabled:opacity-40"
                 >
-                  読み込む
+                  {applyPreset.isPending && applyPreset.variables?.id === p.id
+                    ? "適用中…"
+                    : "読み込む"}
                 </button>
                 <button
                   type="button"
@@ -550,7 +616,6 @@ function CustomEditor({
             この構成を保存
           </button>
         </div>
-        {presetMsg && <p className="mt-1.5 text-xs text-[var(--dim)]">{presetMsg}</p>}
       </div>
     </section>
   );
