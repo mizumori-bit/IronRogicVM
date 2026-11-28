@@ -58,11 +58,19 @@ export const WEAPONS: Record<
 };
 export const SENSORS: Record<
   string,
-  { radar_turn: number; scan_range: number; weight: number; cost: number; power_use: number }
+  { radar_turn: number; scan_range: number; weight: number; cost: number; power_use: number; arc_free?: boolean }
 > = {
   簡易: { radar_turn: 45, scan_range: 400, weight: 2, cost: 0, power_use: 3 },
   標準: { radar_turn: 60, scan_range: 600, weight: 5, cost: 10, power_use: 6 },
   高性能: { radar_turn: 90, scan_range: 1000, weight: 10, cost: 25, power_use: 12 },
+  広域: { radar_turn: 30, scan_range: 850, weight: 8, cost: 18, power_use: 10 },
+  追尾特化: { radar_turn: 120, scan_range: 450, weight: 6, cost: 18, power_use: 10 },
+  受動: { radar_turn: 60, scan_range: 500, weight: 4, cost: 15, power_use: 4, arc_free: true },
+};
+
+/** センサーの特性メモ（受動はレーダーの向きによらず距離内で検出できる）。 */
+export const SENSOR_NOTES: Record<string, string> = {
+  受動: "向き不問で検出",
 };
 /** 補助装備の効果（エンジン equipment.json の effect そのまま。エンジン 0.2.0 で実装済み）。 */
 export type AuxEffect =

@@ -93,6 +93,8 @@ interface SensorDef {
   weight: number;
   cost: number;
   power_use: number;
+  /** 受動センサー: レーダーの向きによらず距離内で検出できる。 */
+  arc_free?: boolean;
 }
 /** 補助装備の効果（エンジン equipment.json の effect そのまま。エンジン 0.2.0 で実装済み）。 */
 export type AuxEffect =
@@ -160,6 +162,9 @@ export const EQUIPMENT: {
     簡易: { radar_turn: 45, scan_range: 400, weight: 2, cost: 0, power_use: 3 },
     標準: { radar_turn: 60, scan_range: 600, weight: 5, cost: 10, power_use: 6 },
     高性能: { radar_turn: 90, scan_range: 1000, weight: 10, cost: 25, power_use: 12 },
+    広域: { radar_turn: 30, scan_range: 850, weight: 8, cost: 18, power_use: 10 },
+    追尾特化: { radar_turn: 120, scan_range: 450, weight: 6, cost: 18, power_use: 10 },
+    受動: { radar_turn: 60, scan_range: 500, weight: 4, cost: 15, power_use: 4, arc_free: true },
   },
   aux: {
     ブースター: {

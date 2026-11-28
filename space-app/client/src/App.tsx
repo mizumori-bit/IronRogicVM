@@ -15,6 +15,7 @@ MOVE_STYLE_LABELS,
 MOVE_STYLES,
 RULES,
 SENSORS,
+SENSOR_NOTES,
 WEAPONS,
 auxEnergyBonus,
 buildSummary,
@@ -431,6 +432,7 @@ function CustomEditor({
           ["発射間隔", `${wp.fire_interval} tick`],
           ["貫通", wp.pierce],
           ["索敵範囲", SENSORS[b.sensor]?.scan_range ?? "—"],
+          ["レーダー旋回", SENSORS[b.sensor]?.radar_turn ?? "—"],
         ]
       : [];
 
@@ -493,7 +495,9 @@ function CustomEditor({
           options={Object.keys(SENSORS)}
           detail={(n) => {
             const d = SENSORS[n];
-            return d ? `索敵${d.scan_range} 電力${d.power_use} 重量${d.weight} コスト${d.cost}` : "";
+            if (!d) return "";
+            const note = SENSOR_NOTES[n];
+            return `索敵${d.scan_range} 旋回${d.radar_turn} 電力${d.power_use} 重量${d.weight} コスト${d.cost}${note ? ` ・${note}` : ""}`;
           }}
           onChange={(v) => setB({ sensor: v })}
         />
