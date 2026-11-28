@@ -16,6 +16,8 @@ GENERATORS,
 MOVE_STYLE_LABELS,
 MOVE_STYLES,
 RULES,
+mapDisplayName,
+mapsForRule,
 SENSORS,
 SENSOR_NOTES,
 WEAPONS,
@@ -133,6 +135,7 @@ function Lobby({ data }: { data: State }) {
       myName: profile?.name ?? "muse-mi",
       myRating: profile?.rating ?? 1500,
       myBuild: d.myBuild,
+      map: d.map,
       ticks: null,
       tickStep: 1,
       arenaW: 1200,
@@ -868,12 +871,20 @@ function MatchSheet({
 }) {
   const queryClient = useQueryClient();
   const [rule, setRule] = useState<string>("1v1");
+  const [mapId, setMapId] = useState<string>("arena_open_01");
   const [rounds, setRounds] = useState(3);
   const [anyRating, setAnyRating] = useState(true);
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
   const [note, setNote] = useState("");
   const [err, setErr] = useState<string | null>(null);
+
+  // マップ選択肢は現在のルールに対応するものだけ。ルールを変えて選択中の
+  // マップが対応しなくなったら、そのルールの先頭マップに寄せる。
+  const mapOptions = mapsForRule(rule);
+  const effectiveMapId = mapOptions.some((m) => m.id === mapId)
+    ? mapId
+    : (mapOptions[0]?.id ?? "arena_open_01");
 
   const start = useMutation({
     mutationFn: async () => {
@@ -884,6 +895,7 @@ function MatchSheet({
       return await api.startSearch({
         role,
         rule: rule as "1v1" | "2v2" | "royale",
+        mapId: effectiveMapId,
         rounds,
         desiredMin: anyRating || min.trim() === "" ? null : Number(min),
         desiredMax: anyRating || max.trim() === "" ? null : Number(max),
@@ -937,6 +949,36 @@ function MatchSheet({
                 />
                 <span className="flex-1 text-sm font-bold">{r.label}</span>
                 <span className="text-[11px] text-[var(--dim)]">{r.note}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="mt-4">
+          <legend className="mono text-xs font-bold tracking-widest text-[var(--dim)]">マップ</legend>
+          <div className="mt-1.5 space-y-1.5">
+            {mapOptions.length === 0 && (
+              <p className="text-xs text-[var(--dim)]">このルールに対応するマップはまだありません。</p>
+            )}
+            {mapOptions.map((m) => (
+              <label
+                key={m.id}
+                className={`flex min-h-11 cursor-pointer items-center gap-2 border px-3 py-2 ${
+                  effectiveMapId === m.id ? "border-[var(--accent)] bg-[var(--surface2)]" : "border-[var(--border)]"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="battle-map"
+                  value={m.id}
+                  checked={effectiveMapId === m.id}
+                  onChange={() => setMapId(m.id)}
+                  className="h-5 w-5 accent-[#f5a623]"
+                />
+                <span className="flex-1 text-sm font-bold">{m.name}</span>
+                <span className="text-[11px] text-[var(--dim)]">
+                  {m.obstacles.length > 0 ? `遮蔽物 ${m.obstacles.length}個` : "遮蔽なし"} / {m.id}
+                </span>
               </label>
             ))}
           </div>
@@ -1090,6 +1132,8 @@ function SearchingScreen({ session, data }: { session: Session; data: State }) {
           <dd className="font-bold">{session.role === "host" ? "ホスト（相手のゲスト募集を探す）" : "ゲスト（相手のホスト募集を探す）"}</dd>
           <dt className="text-[var(--dim)]">ルール</dt>
           <dd className="font-bold">{ruleLabel}</dd>
+          <dt className="text-[var(--dim)]">マップ</dt>
+          <dd className="font-bold">{mapDisplayName(session.mapId)}</dd>
           <dt className="text-[var(--dim)]">ラウンド</dt>
           <dd className="font-bold">{session.rounds ?? "—"}</dd>
           <dt className="text-[var(--dim)]">希望レート</dt>
@@ -1212,7 +1256,7 @@ function ReplayList({ onPlay }: { onPlay: (d: ReplayDetail) => void }) {
                   </span>
                 </span>
                 <span className="mono block text-[11px] text-[var(--dim)]">
-                  {fmtDate(r.playedAt)} / {r.rule} / ラウンド {r.roundsFor}-{r.roundsAgainst} / スコア{" "}
+                  {fmtDate(r.playedAt)} / {r.rule} / {r.mapName} / ラウンド {r.roundsFor}-{r.roundsAgainst} / スコア{" "}
                   {Math.round(r.scoreFor)}-{Math.round(r.scoreAgainst)}
                   {r.seed != null ? ` / seed ${r.seed}` : ""}
                 </span>
@@ -1270,6 +1314,11 @@ function ReplayDetailModal({
               <dd>{fmtDate(d.playedAt)}</dd>
               <dt className="text-[var(--dim)]">ルール</dt>
               <dd>{d.rule}</dd>
+              <dt className="text-[var(--dim)]">マップ</dt>
+              <dd>
+                {d.mapName}
+                <span className="text-[var(--dim)]">（{d.map.id}）</span>
+              </dd>
               <dt className="text-[var(--dim)]">ラウンド</dt>
               <dd>
                 {d.roundsFor} - {d.roundsAgainst}

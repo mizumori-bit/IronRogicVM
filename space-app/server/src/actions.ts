@@ -6,9 +6,14 @@ import {
 BATTLE_RULES,
 checkBuild,
 checkOrders,
+defaultBattleMap,
 eloDelta,
+findMap,
+mapDisplayName,
+normalizeBattleMap,
 ORDERS_DEFAULT,
 withOrdersDefaults,
+type BattleMap,
 type BuildSel,
 type Orders,
 } from "./catalog";
@@ -126,6 +131,39 @@ const roundSchema = z.object({
   oppHits: z.number().int().min(0).max(100000).optional(),
 });
 
+// マップ情報（エンジン 0.6.0 の space_record の map と同形式）。
+// obstacles は矩形のみ。x/y はエンジン座標（y は北向き、矩形の左下が原点）。
+const mapObstacleSchema = z.object({
+  id: z.string().min(1).max(64),
+  shape: z.literal("rect"),
+  x: z.number().min(-1000).max(10000),
+  y: z.number().min(-1000).max(10000),
+  width: z.number().positive().max(10000),
+  height: z.number().positive().max(10000),
+  blocks: z.object({
+    movement: z.boolean(),
+    projectile: z.boolean(),
+    radar: z.boolean(),
+  }),
+});
+
+// beginBattle / beginBattleFromFile が任意で受け取る map。
+// obstacles が無ければカタログ定義で補う（normalizeBattleMap）。
+const mapInputSchema = z.object({
+  id: z.string().min(1).max(64),
+  version: z.number().int().min(0).max(100000).nullable().optional(),
+  sha256: z.string().max(128).nullable().optional(),
+  obstacles: z.array(mapObstacleSchema).max(200).optional(),
+});
+
+// 対戦・リプレイに保存する正規化済み map。
+const storedMapSchema = z.object({
+  id: z.string(),
+  version: z.number().nullable(),
+  sha256: z.string().nullable(),
+  obstacles: z.array(mapObstacleSchema),
+});
+
 // tick ログ（IronRogicVM engine.py の _tick_record 形式そのまま）。
 // 角度は自前エンジン基準（0=北・時計回り）、座標は y が北向き。
 const tickBotSchema = z.object({
@@ -202,6 +240,7 @@ const tickImportFileSchema = z.object({
     .optional(),
   tps: z.number().int().min(1).max(240).optional(),
   myId: z.number().int().min(1).max(16).optional(),
+  map: mapInputSchema.optional(),
 });
 
 const battleSchema = z.object({
@@ -214,6 +253,8 @@ const battleSchema = z.object({
   myName: z.string(),
   myRating: z.number(),
   myBuild: buildSchema,
+  // マップ情報（map を持たない旧形式の対戦データは arena_open_01 として補う）
+  map: storedMapSchema,
   // tick 再生用（旧形式の対戦データでは null / 既定値）
   ticks: z.array(tickFrameSchema).nullable(),
   tickStep: z.number().int(),
@@ -227,6 +268,7 @@ const sessionSchema = z.object({
   state: z.enum(["lobby", "searching", "cancelling", "battle"]),
   role: z.string().nullable(),
   rule: z.string().nullable(),
+  mapId: z.string().nullable(),
   rounds: z.number().nullable(),
   desiredMin: z.number().nullable(),
   desiredMax: z.number().nullable(),
@@ -307,6 +349,8 @@ function sessionView(row: typeof schema.session.$inferSelect): z.infer<typeof se
         myName: raw.myName ?? "",
         myRating: raw.myRating ?? 0,
         myBuild: raw.myBuild ?? ({} as BuildSel),
+        // map を持たない旧形式の対戦は arena_open_01（遮蔽なし）として扱う
+        map: raw.map ? normalizeBattleMap(raw.map) : defaultBattleMap(),
         ticks: raw.ticks ?? null,
         tickStep: raw.tickStep ?? 1,
         arenaW: raw.arenaW ?? 1200,
@@ -319,6 +363,7 @@ function sessionView(row: typeof schema.session.$inferSelect): z.infer<typeof se
     state: row.state,
     role: row.role,
     rule: row.rule,
+    mapId: row.mapId,
     rounds: row.rounds,
     desiredMin: row.desiredMin,
     desiredMax: row.desiredMax,
@@ -413,6 +458,7 @@ interface BattleStartParams {
   seed: number;
   rounds: z.infer<typeof roundSchema>[];
   logHash: string | null;
+  map: BattleMap;
   ticks: TickFrame[] | null;
   tickStep: number;
   arenaW: number;
@@ -441,6 +487,7 @@ async function applyBattleStart(ctx: Ctx, p: BattleStartParams): Promise<void> {
     myName: prof.name,
     myRating: prof.rating,
     myBuild,
+    map: p.map,
     ticks: p.ticks,
     tickStep: p.tickStep,
     arenaW: p.arenaW,
@@ -653,6 +700,8 @@ export const Actions = {
     request: z.object({
       role: z.enum(["host", "guest"]),
       rule: z.enum(["1v1", "2v2", "royale"]),
+      // 募集するマップ。カタログにあり、選んだルールに対応するものだけ許可する。
+      mapId: z.string().min(1).max(64).default("arena_open_01"),
       rounds: z.number().int().min(1).max(5),
       desiredMin: z.number().min(0).max(4000).nullable(),
       desiredMax: z.number().min(0).max(4000).nullable(),
@@ -679,11 +728,19 @@ export const Actions = {
         args.desiredMin > args.desiredMax
       )
         throw new Error("希望レートの下限が上限を超えています");
+      const mapDef = findMap(args.mapId);
+      if (!mapDef) throw new Error(`マップが見つかりません: ${args.mapId}`);
+      if (!mapDef.rules.includes(args.rule))
+        throw new Error(
+          `マップ「${mapDef.name}」はルール ${args.rule} では選べません（対応ルール: ${mapDef.rules.join(", ")}）`,
+        );
 
       const payload = {
         role: args.role,
         rule: args.rule,
         ruleLabel: BATTLE_RULES.find((r) => r.id === args.rule)?.label ?? args.rule,
+        mapId: mapDef.id,
+        mapName: mapDef.name,
         rounds: args.rounds,
         desiredRating: { min: args.desiredMin, max: args.desiredMax },
         note: args.note,
@@ -708,6 +765,7 @@ export const Actions = {
           state: "searching",
           role: args.role,
           rule: args.rule,
+          mapId: mapDef.id,
           rounds: args.rounds,
           desiredMin: args.desiredMin,
           desiredMax: args.desiredMax,
@@ -764,6 +822,8 @@ export const Actions = {
           kind: z.enum(["recruit", "cancel"]),
           status: z.enum(["pending", "done"]),
           payloadJson: z.string(),
+          // 募集で選ばれたマップID（payloadJson から抜き出したもの。cancel 等では null）
+          mapId: z.string().nullable(),
           createdAt: z.string(),
         }),
       ),
@@ -778,13 +838,25 @@ export const Actions = {
       return {
         requests: rows
           .filter((r) => !args.onlyPending || r.status === "pending")
-          .map((r) => ({
-            id: r.id,
-            kind: r.kind,
-            status: r.status,
-            payloadJson: r.payloadJson,
-            createdAt: new Date(r.createdAt).toISOString(),
-          })),
+          .map((r) => {
+            const payload = parseJson<{ mapId?: unknown; map?: { id?: unknown } }>(
+              r.payloadJson,
+            );
+            const mapId =
+              typeof payload?.mapId === "string"
+                ? payload.mapId
+                : typeof payload?.map?.id === "string"
+                  ? payload.map.id
+                  : null;
+            return {
+              id: r.id,
+              kind: r.kind,
+              status: r.status,
+              payloadJson: r.payloadJson,
+              mapId,
+              createdAt: new Date(r.createdAt).toISOString(),
+            };
+          }),
       };
     },
   }),
@@ -804,6 +876,7 @@ export const Actions = {
           state: "lobby",
           role: null,
           rule: null,
+          mapId: null,
           rounds: null,
           desiredMin: null,
           desiredMax: null,
@@ -824,7 +897,7 @@ export const Actions = {
 
   beginBattle: defineAction({
     description:
-      "Muse（エージェント）用: 対戦相手が見つかり段取り（構成・戦闘AI・シードの交換）が済んだら呼ぶ。画面を戦闘画面へ遷移させる。rounds はVMで再生した結果のラウンド別データ（winner / myScore / oppScore / myHp / oppHp に加え、任意で発射数 myShots / oppShots と命中数 myHits / oppHits の戦績内訳を含められる。内訳はリプレイ詳細と戦闘画面の結果表示に使われる）。ticks はエンジンの全 tick ログ（{r,t,b:[{i,x,y,d,g,e,rd}],u:[{o,x,y,p}],ev?}）で、戦闘画面が tickFloat 補間再生する。量が多い場合は3 tickに1つへ間引いて tickStep=3 で渡す（上限9000フレーム）。ticksCompact は同じ tick ログのコンパクトな配列形式（{r,t,b:[[i,x,y,d,g,e,rd],...],u:[[o,x,y,p],...],ev?}）で、サーバー側で ticks 形式に展開して保存する。ticks と ticksCompact の両方が渡された場合は ticksCompact を優先する。myId は自機の bot id（b[].i、既定1）。arena/tps はエンジンログの arena / tps。",
+      "Muse（エージェント）用: 対戦相手が見つかり段取り（構成・戦闘AI・シードの交換）が済んだら呼ぶ。画面を戦闘画面へ遷移させる。rounds はVMで再生した結果のラウンド別データ（winner / myScore / oppScore / myHp / oppHp に加え、任意で発射数 myShots / oppShots と命中数 myHits / oppHits の戦績内訳を含められる。内訳はリプレイ詳細と戦闘画面の結果表示に使われる）。ticks はエンジンの全 tick ログ（{r,t,b:[{i,x,y,d,g,e,rd}],u:[{o,x,y,p}],ev?}）で、戦闘画面が tickFloat 補間再生する。量が多い場合は3 tickに1つへ間引いて tickStep=3 で渡す（上限9000フレーム）。ticksCompact は同じ tick ログのコンパクトな配列形式（{r,t,b:[[i,x,y,d,g,e,rd],...],u:[[o,x,y,p],...],ev?}）で、サーバー側で ticks 形式に展開して保存する。ticks と ticksCompact の両方が渡された場合は ticksCompact を優先する。myId は自機の bot id（b[].i、既定1）。arena/tps はエンジンログの arena / tps。map は space_record の map {id, version, sha256, obstacles} をそのまま渡す（任意）。渡さなければ arena_open_01（遮蔽なし）として扱い、対戦とリプレイに保存される。",
     request: z.object({
       opponentName: z.string().trim().min(1).max(32),
       opponentRating: z.number().min(0).max(4000).nullable(),
@@ -832,6 +905,9 @@ export const Actions = {
       seed: z.number().int(),
       rounds: z.array(roundSchema).min(1).max(5),
       logHash: z.string().max(80).nullable(),
+      // エンジン 0.6.0 の space_record の map {id, version, sha256, obstacles}。
+      // 無ければ arena_open_01（遮蔽なし）として扱う。
+      map: mapInputSchema.optional(),
       ticks: z.array(tickFrameSchema).max(9000).optional(),
       ticksCompact: z.array(tickFrameCompactSchema).max(9000).optional(),
       tickStep: z.number().int().min(1).max(30).default(1),
@@ -861,6 +937,7 @@ export const Actions = {
         seed: args.seed,
         rounds: args.rounds,
         logHash: args.logHash,
+        map: normalizeBattleMap(args.map),
         ticks,
         tickStep: args.tickStep,
         arenaW,
@@ -874,7 +951,7 @@ export const Actions = {
 
   beginBattleFromFile: defineAction({
     description:
-      "Muse（エージェント）用: beginBattle のファイル取り込み版。tick 列は引数で受け取らず、spaceDir の tick-import.json（{ticksCompact:[...]} または {ticks:[...]}、任意で tickStep / arena / tps / myId）から読む。引数側で tickStep 等を指定した場合は引数を優先する。ファイルが無い・壊れている・tick 検証に失敗した場合はエラーで弾き、画面状態は遷移させない。取り込みに成功したら tick-import.json は tick-import.used.json へリネームして再利用を防ぐ。",
+      "Muse（エージェント）用: beginBattle のファイル取り込み版。tick 列は引数で受け取らず、spaceDir の tick-import.json（{ticksCompact:[...]} または {ticks:[...]}、任意で tickStep / arena / tps / myId / map）から読む。map は引数を優先し、無ければファイル側、それも無ければ arena_open_01（遮蔽なし）。引数側で tickStep 等を指定した場合は引数を優先する。ファイルが無い・壊れている・tick 検証に失敗した場合はエラーで弾き、画面状態は遷移させない。取り込みに成功したら tick-import.json は tick-import.used.json へリネームして再利用を防ぐ。",
     privileged: [privileged.writeSignal, privileged.readTickImport, privileged.consumeTickImport],
     request: z.object({
       opponentName: z.string().trim().min(1).max(32),
@@ -883,6 +960,9 @@ export const Actions = {
       seed: z.number().int(),
       rounds: z.array(roundSchema).min(1).max(5),
       logHash: z.string().max(80).nullable(),
+      // space_record の map {id, version, sha256, obstacles}。引数が無ければ
+      // tick-import.json 側の map を使い、それも無ければ arena_open_01。
+      map: mapInputSchema.optional(),
       tickStep: z.number().int().min(1).max(30).optional(),
       arena: z
         .tuple([z.number().positive().max(10000), z.number().positive().max(10000)])
@@ -948,6 +1028,7 @@ export const Actions = {
         seed: args.seed,
         rounds: args.rounds,
         logHash: args.logHash,
+        map: normalizeBattleMap(args.map ?? file.map),
         ticks,
         tickStep,
         arenaW,
@@ -992,6 +1073,10 @@ export const Actions = {
         throw new Error("対戦中ではありません");
       const battle = parseJson<z.infer<typeof battleSchema>>(sess.battleJson);
       if (!battle) throw new Error("対戦データが壊れています");
+      // map を持たない旧形式の対戦データは arena_open_01（遮蔽なし）として記録する
+      const battleMap: BattleMap = battle.map
+        ? normalizeBattleMap(battle.map)
+        : defaultBattleMap();
       const prof = await loadProfile(ctx);
       if (!prof) throw new Error("プロフィールが未初期化です");
 
@@ -1022,6 +1107,8 @@ export const Actions = {
           scoreAgainst,
           seed: battle.seed,
           rule: sess.rule ?? "1v1",
+          mapId: battleMap.id,
+          mapJson: JSON.stringify(battleMap),
           logHash: battle.logHash,
           myBuildJson: JSON.stringify(battle.myBuild),
           oppBuildJson: JSON.stringify(battle.oppBuild),
@@ -1045,6 +1132,7 @@ export const Actions = {
           state: "lobby",
           role: null,
           rule: null,
+          mapId: null,
           rounds: null,
           desiredMin: null,
           desiredMax: null,
@@ -1083,6 +1171,8 @@ export const Actions = {
           scoreAgainst: z.number(),
           seed: z.number().nullable(),
           rule: z.string(),
+          mapId: z.string().nullable(),
+          mapName: z.string(),
           logHash: z.string().nullable(),
         }),
       ),
@@ -1119,6 +1209,9 @@ export const Actions = {
           scoreAgainst: r.scoreAgainst,
           seed: r.seed,
           rule: r.rule,
+          // マップ導入前のリプレイ（mapId 無し）は arena_open_01（オープン）
+          mapId: r.mapId,
+          mapName: mapDisplayName(r.mapId),
           logHash: r.logHash,
         })),
       };
@@ -1142,6 +1235,9 @@ export const Actions = {
       seed: z.number().nullable(),
       rule: z.string(),
       logHash: z.string().nullable(),
+      mapId: z.string().nullable(),
+      mapName: z.string(),
+      map: storedMapSchema,
       myBuild: buildSchema,
       oppBuild: buildSchema.nullable(),
       rounds: z.array(roundSchema).nullable(),
@@ -1168,6 +1264,13 @@ export const Actions = {
         seed: r.seed,
         rule: r.rule,
         logHash: r.logHash,
+        // マップ導入前のリプレイは arena_open_01（遮蔽なし）として返す
+        mapId: r.mapId,
+        mapName: mapDisplayName(r.mapId),
+        map: (() => {
+          const stored = parseJson<BattleMap>(r.mapJson);
+          return stored ? normalizeBattleMap(stored) : defaultBattleMap();
+        })(),
         myBuild: parseJson<BuildSel>(r.myBuildJson) ?? ({} as BuildSel),
         oppBuild: parseJson<BuildSel>(r.oppBuildJson),
         rounds: parseJson<z.infer<typeof roundSchema>[]>(r.roundsJson),

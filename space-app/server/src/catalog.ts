@@ -434,3 +434,104 @@ export const BATTLE_RULES = [
 ] as const;
 
 export type BattleRuleId = (typeof BATTLE_RULES)[number]["id"];
+
+/* ================= マップ（エンジン 0.6.0 / engine/maps/*.json） =================
+   マップは不変ID＋バージョンで管理し、対戦では space_record の
+   map {id, version, sha256, obstacles} が正本として渡ってくる。
+   ここに持つカタログは募集時の選択肢と表示名・ルール対応のためのもの。
+   アリーナは 1200×900 固定。obstacles の x/y はエンジン座標（y は北向き、
+   矩形の左下が原点）。 */
+
+export interface MapObstacle {
+  id: string;
+  shape: "rect";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  blocks: { movement: boolean; projectile: boolean; radar: boolean };
+}
+
+export interface MapDef {
+  id: string;
+  /** ロビー表示名。 */
+  name: string;
+  version: number;
+  /** このマップを選べるバトルルール。1v1用マップは 1v1 のときだけ出す。 */
+  rules: string[];
+  obstacles: MapObstacle[];
+}
+
+/** 対戦・リプレイに保存するマップ情報（space_record の map と同形式）。 */
+export interface BattleMap {
+  id: string;
+  version: number | null;
+  sha256: string | null;
+  obstacles: MapObstacle[];
+}
+
+const ALL_BLOCKS = { movement: true, projectile: true, radar: true } as const;
+
+export const MAPS: MapDef[] = [
+  {
+    id: "arena_open_01",
+    name: "オープン",
+    version: 1,
+    rules: ["1v1"],
+    obstacles: [],
+  },
+  {
+    id: "arena_ruins_01",
+    name: "廃墟アリーナ",
+    version: 1,
+    rules: ["1v1"],
+    obstacles: [
+      { id: "center", shape: "rect", x: 520, y: 370, width: 160, height: 160, blocks: { ...ALL_BLOCKS } },
+      { id: "left_low", shape: "rect", x: 240, y: 180, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+      { id: "left_high", shape: "rect", x: 240, y: 620, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+      { id: "right_low", shape: "rect", x: 900, y: 180, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+      { id: "right_high", shape: "rect", x: 900, y: 620, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+    ],
+  },
+];
+
+export const DEFAULT_MAP_ID = "arena_open_01";
+
+export function findMap(id: string): MapDef | undefined {
+  return MAPS.find((m) => m.id === id);
+}
+
+/** マップIDから表示名を引く。未知のIDはIDそのもの、null は既定マップ（オープン）。 */
+export function mapDisplayName(id: string | null | undefined): string {
+  if (!id) return findMap(DEFAULT_MAP_ID)?.name ?? DEFAULT_MAP_ID;
+  return findMap(id)?.name ?? id;
+}
+
+/** map 引数が無い旧来の呼び出し用の既定マップ（遮蔽なし）。 */
+export function defaultBattleMap(): BattleMap {
+  const def = findMap(DEFAULT_MAP_ID);
+  return {
+    id: DEFAULT_MAP_ID,
+    version: def?.version ?? 1,
+    sha256: null,
+    obstacles: def ? def.obstacles.map((o) => ({ ...o, blocks: { ...o.blocks } })) : [],
+  };
+}
+
+/** beginBattle 等で受け取った map を保存形式に正規化する。 */
+export function normalizeBattleMap(
+  input: { id: string; version?: number | null; sha256?: string | null; obstacles?: MapObstacle[] } | null | undefined,
+): BattleMap {
+  if (!input) return defaultBattleMap();
+  const def = findMap(input.id);
+  return {
+    id: input.id,
+    version: input.version ?? def?.version ?? null,
+    sha256: input.sha256 ?? null,
+    // obstacles が渡されなければカタログ定義を使う（未知マップは空）
+    obstacles: (input.obstacles ?? def?.obstacles ?? []).map((o) => ({
+      ...o,
+      blocks: { ...o.blocks },
+    })),
+  };
+}

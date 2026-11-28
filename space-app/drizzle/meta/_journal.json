@@ -22,6 +22,13 @@
       "when": 1795829649205,
       "tag": "0003_add_ai_set_flags",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795851673376,
+      "tag": "0004_add_map_support",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { FRAMES, WEAPONS, buildSummary, type Battle, type TickBot, type TickFrame } from "./catalog";
+import {
+FRAMES,
+WEAPONS,
+buildSummary,
+mapDisplayName,
+type Battle,
+type MapObstacle,
+type TickBot,
+type TickFrame,
+} from "./catalog";
 
 // 戦闘画面: tick ログがある対戦はエンジンの全 tick を補間再生する（旧VM版ビューア方式）。
 // 車体（d）・砲塔（g）・レーダー（rd）を別々に回転描画し、弾（u）は実位置に描く。
@@ -197,6 +206,36 @@ function ReplayResultPanel({ battle, onExit }: { battle: Battle; onExit: () => v
   );
 }
 
+/* 遮蔽物（矩形）を機体・弾の下に描く。obstacles の x/y はエンジン座標
+   （y は北向き、矩形の左下が原点）なので、画面では上下を反転して配置する。 */
+function drawObstacles(
+  ctx: CanvasRenderingContext2D,
+  obstacles: MapObstacle[],
+  sx: number,
+  sy: number,
+  canvasH: number,
+) {
+  for (const ob of obstacles) {
+    const ox = ob.x * sx;
+    const oy = canvasH - (ob.y + ob.height) * sy;
+    const ow = ob.width * sx;
+    const oh = ob.height * sy;
+    ctx.fillStyle = "#2e332e";
+    ctx.fillRect(ox, oy, ow, oh);
+    ctx.strokeStyle = "rgba(232,230,223,0.55)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ox, oy, ow, oh);
+    if (ow > 24 && oh > 24) {
+      ctx.strokeStyle = "rgba(0,0,0,0.4)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(ox + 5, oy + 5, ow - 10, oh - 10);
+    }
+    // 上面のハイライトで立体感を出す
+    ctx.fillStyle = "rgba(255,255,255,0.10)";
+    ctx.fillRect(ox, oy, ow, Math.min(5, oh * 0.2));
+  }
+}
+
 function BattleHeader({ battle, roundLabel }: { battle: Battle; roundLabel: string }) {
   return (
     <>
@@ -212,7 +251,11 @@ function BattleHeader({ battle, roundLabel }: { battle: Battle; roundLabel: stri
         <p className="mono shrink-0 text-xs text-[var(--dim)]">{roundLabel}</p>
       </div>
       <p className="mt-1 truncate text-[11px] text-[var(--dim)]">
-        自機: {buildSummary(battle.myBuild)} ／ 敵機: {buildSummary(battle.oppBuild)}
+        自機: {buildSummary(battle.myBuild)} ／ 敵機: {buildSummary(battle.oppBuild)} ／ マップ:{" "}
+        {mapDisplayName(battle.map?.id)}
+        {battle.map && battle.map.obstacles.length > 0
+          ? `（遮蔽物 ${battle.map.obstacles.length}個）`
+          : ""}
       </p>
     </>
   );
@@ -545,6 +588,9 @@ function TickBattleScreen({
 
       const px = (x: number) => x * sx;
       const py = (y: number) => CH - y * sy;
+
+      // 遮蔽物（機体・弾・フラッシュの下に描く）
+      drawObstacles(ctx, battle.map?.obstacles ?? [], sx, sy, CH);
 
       // 被弾フラッシュ
       st.flashes = st.flashes.filter((f) => idx - f.frame < 10);
@@ -1309,6 +1355,15 @@ function LegacyBattleScreen({
       ctx.fillText("ARENA 1200 x 900", 30, 44);
       ctx.textAlign = "right";
       ctx.fillText(`SEED ${battle.seed}`, CW - 30, 44);
+
+      // 遮蔽物（機体・弾の下に描く。模式再生の座標系はアリーナ実寸そのまま）
+      drawObstacles(
+        ctx,
+        battle.map?.obstacles ?? [],
+        CW / (battle.arenaW || 1200),
+        CH / (battle.arenaH || 900),
+        CH,
+      );
 
       const tSec = now / 1000;
       const mp = unitPos(true, tSec, st.round);

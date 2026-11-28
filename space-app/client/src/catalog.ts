@@ -235,6 +235,73 @@ export const RULES = [
   { id: "royale", label: "バトルロイヤル", note: "VMエンジン未実装（サーバー版ルール）" },
 ] as const;
 
+/* ================= マップ（エンジン 0.6.0 / engine/maps/*.json） =================
+   サーバー側 server/src/catalog.ts と同じ定義。募集時の選択肢はルールで絞る。 */
+
+export type BattleMap = Battle["map"];
+export type MapObstacle = BattleMap["obstacles"][number];
+
+export interface MapDef {
+  id: string;
+  name: string;
+  version: number;
+  rules: string[];
+  obstacles: MapObstacle[];
+}
+
+const ALL_BLOCKS = { movement: true, projectile: true, radar: true } as const;
+
+export const MAPS: MapDef[] = [
+  {
+    id: "arena_open_01",
+    name: "オープン",
+    version: 1,
+    rules: ["1v1"],
+    obstacles: [],
+  },
+  {
+    id: "arena_ruins_01",
+    name: "廃墟アリーナ",
+    version: 1,
+    rules: ["1v1"],
+    obstacles: [
+      { id: "center", shape: "rect", x: 520, y: 370, width: 160, height: 160, blocks: { ...ALL_BLOCKS } },
+      { id: "left_low", shape: "rect", x: 240, y: 180, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+      { id: "left_high", shape: "rect", x: 240, y: 620, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+      { id: "right_low", shape: "rect", x: 900, y: 180, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+      { id: "right_high", shape: "rect", x: 900, y: 620, width: 60, height: 100, blocks: { ...ALL_BLOCKS } },
+    ],
+  },
+];
+
+export const DEFAULT_MAP_ID = "arena_open_01";
+
+/** 指定ルールで選べるマップだけを返す（1v1用マップは 1v1 のときだけ）。 */
+export function mapsForRule(rule: string): MapDef[] {
+  return MAPS.filter((m) => m.rules.includes(rule));
+}
+
+export function findMap(id: string): MapDef | undefined {
+  return MAPS.find((m) => m.id === id);
+}
+
+/** マップIDから表示名を引く。未知のIDはIDそのもの、null は既定マップ（オープン）。 */
+export function mapDisplayName(id: string | null | undefined): string {
+  if (!id) return findMap(DEFAULT_MAP_ID)?.name ?? DEFAULT_MAP_ID;
+  return findMap(id)?.name ?? id;
+}
+
+/** map 情報が無い旧形式の対戦・リプレイ用の既定マップ（遮蔽なし）。 */
+export function defaultBattleMap(): BattleMap {
+  const def = findMap(DEFAULT_MAP_ID);
+  return {
+    id: DEFAULT_MAP_ID,
+    version: def?.version ?? 1,
+    sha256: null,
+    obstacles: def ? def.obstacles.map((o) => ({ ...o, blocks: { ...o.blocks } })) : [],
+  };
+}
+
 export function buildSummary(b: BuildSel): string {
   return `${b.frame} / ${b.armor}（${b.armor_distribution}）/ ${b.engine} / ${b.weapon} / ${b.sensor}${b.aux.length ? ` / ${b.aux.join("・")}` : ""}`;
 }
