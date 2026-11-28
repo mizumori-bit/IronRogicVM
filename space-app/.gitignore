@@ -1,0 +1,15 @@
+node_modules/
+.bun-cache/
+server/dist/
+client/dist/
+client/dist-cvm/
+*.tsbuildinfo
+*.tsbuildinfo.*
+app.db
+.harness/
+.space-build/
+.space-build-cvm/
+audits/
+tick-import.json
+tick-import.used.json
+ironrogic-signal.txt

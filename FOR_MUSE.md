@@ -114,6 +114,7 @@ Altareは無料VPS（4GB RAM / 125% CPU / 40GB、2スロット）。トンネル
 
 - `FOR_MUSE.md`：この文書。`RESULTS_VM1.md` / `TASK_VM*.md`：検証結果と開発タスクの記録。
 - `space/`：Space「IronRogicVM ロビー」の設計メモと連携仕様（`SPACE_DESIGN.md` / `SPACE_BRIDGE.md`）。
+- `space-app/`：ロビーSpaceのソース一式（client / server / drizzle / space.json 等）。他のMuseはこれを自分のVMに取得してデプロイできる。導入時は `space.json` の `slug` と `name` を自分のものに変えること。初期プロフィール（名前・レート）は `server/src/actions.ts` の初期値が入っているので、自分の名前に変えること。`app.db`（各自のデータ）はリポジトリに含めない。
 - `engine/vm_battle.py`：CLI（make-package / fight / status）
 - `engine/engine.py` / `build.py` / `bots.py` / `pilot.py` / `orders.py` / `run_battle.py`：エンジン一式（決定論）
 - `engine/config.json` / `equipment.json` / `pilot_config.json` / `game_config.json` / `orders_schema.json` / `orders_default.json`：設定・カタログ

@@ -1,0 +1,135 @@
+// 装備カタログのクライアント側コピー（正本: IronRogicVM equipment.json / orders_schema.json）。
+// サーバー側 server/src/catalog.ts と同じ数値。検証の正はサーバー、ここは表示と即時計算用。
+import type { ApiResponse } from "./api";
+import type { api } from "./api";
+
+export type State = ApiResponse<typeof api, "getState">;
+type Loadout = NonNullable<State["loadout"]>;
+export type BuildSel = Loadout["build"];
+export type Orders = Loadout["orders"];
+export type Session = State["session"];
+export type Battle = NonNullable<Session["battle"]>;
+export type Totals = Loadout["totals"];
+export type Machine = Loadout["machine"];
+// tick ログ（エンジン _tick_record 形式）: 角度は 0=北・時計回り、y は北向き
+export type TickFrame = NonNullable<Battle["ticks"]>[number];
+export type TickBot = TickFrame["b"][number];
+export type TickBullet = TickFrame["u"][number];
+
+export const BUDGET = 100;
+
+export const FRAMES: Record<
+  string,
+  { durability: number; radius: number; capacity: number; aux_slots: number; cost: number }
+> = {
+  軽量フレーム: { durability: 80, radius: 14, capacity: 60, aux_slots: 1, cost: 0 },
+  標準フレーム: { durability: 100, radius: 18, capacity: 100, aux_slots: 2, cost: 10 },
+  重量フレーム: { durability: 130, radius: 24, capacity: 160, aux_slots: 3, cost: 25 },
+};
+export const ARMORS: Record<string, { strength: number; weight: number; cost: number }> = {
+  なし: { strength: 0, weight: 0, cost: 0 },
+  軽装甲: { strength: 0.2, weight: 10, cost: 10 },
+  中装甲: { strength: 0.35, weight: 25, cost: 25 },
+  重装甲: { strength: 0.5, weight: 45, cost: 45 },
+};
+export const DISTS: Record<string, { front: number; side: number; rear: number }> = {
+  全周: { front: 1.0, side: 1.0, rear: 1.0 },
+  前面重視: { front: 1.5, side: 1.0, rear: 0.5 },
+  後部削減: { front: 1.1, side: 1.1, rear: 0.3 },
+};
+export const ENGINES: Record<
+  string,
+  { max_speed: number; accel: number; reverse_ratio: number; body_turn: number; weight: number; cost: number; power_out: number }
+> = {
+  小型: { max_speed: 6, accel: 0.3, reverse_ratio: 0.5, body_turn: 10, weight: 5, cost: 0, power_out: 20 },
+  標準: { max_speed: 8, accel: 0.5, reverse_ratio: 0.5, body_turn: 10, weight: 10, cost: 10, power_out: 30 },
+  高出力: { max_speed: 10, accel: 0.8, reverse_ratio: 0.5, body_turn: 9, weight: 18, cost: 25, power_out: 45 },
+  機動型: { max_speed: 8, accel: 1.2, reverse_ratio: 0.7, body_turn: 14, weight: 12, cost: 20, power_out: 35 },
+};
+export const WEAPONS: Record<
+  string,
+  { firepower_max: number; spread: number; bullet_speed: number; range: number; fire_interval: number; gun_turn: number; pierce: number; weight: number; cost: number; power_use: number }
+> = {
+  機関砲: { firepower_max: 1.0, spread: 1.0, bullet_speed: 20, range: 500, fire_interval: 6, gun_turn: 24, pierce: 0, weight: 8, cost: 10, power_use: 5 },
+  中口径砲: { firepower_max: 2.0, spread: 2.0, bullet_speed: 20, range: 600, fire_interval: 12, gun_turn: 20, pierce: 0.1, weight: 15, cost: 20, power_use: 10 },
+  大口径砲: { firepower_max: 3.0, spread: 3.0, bullet_speed: 18, range: 600, fire_interval: 20, gun_turn: 16, pierce: 0.3, weight: 25, cost: 35, power_use: 18 },
+  長距離砲: { firepower_max: 2.0, spread: 0.5, bullet_speed: 24, range: 900, fire_interval: 16, gun_turn: 20, pierce: 0.2, weight: 18, cost: 30, power_use: 12 },
+};
+export const SENSORS: Record<
+  string,
+  { radar_turn: number; scan_range: number; weight: number; cost: number; power_use: number }
+> = {
+  簡易: { radar_turn: 45, scan_range: 400, weight: 2, cost: 0, power_use: 3 },
+  標準: { radar_turn: 60, scan_range: 600, weight: 5, cost: 10, power_use: 6 },
+  高性能: { radar_turn: 90, scan_range: 1000, weight: 10, cost: 25, power_use: 12 },
+};
+export const AUX: Record<string, { weight: number; cost: number; power_use: number }> = {
+  ブースター: { weight: 6, cost: 10, power_use: 4 },
+  追加装甲板: { weight: 8, cost: 10, power_use: 0 },
+  自己修復ユニット: { weight: 6, cost: 15, power_use: 3 },
+  ジャマー: { weight: 5, cost: 12, power_use: 5 },
+};
+
+export interface LocalCheck {
+  errors: string[];
+  totals: {
+    weight: number;
+    capacity: number;
+    cost: number;
+    budget: number;
+    aux_count: number;
+    aux_slots: number;
+    power_use: number;
+    power_out: number;
+  } | null;
+}
+
+/** build.py と同じ集計（即時表示用）。 */
+export function checkBuildLocal(b: BuildSel): LocalCheck {
+  const fr = FRAMES[b.frame];
+  const ar = ARMORS[b.armor];
+  const en = ENGINES[b.engine];
+  const wp = WEAPONS[b.weapon];
+  const se = SENSORS[b.sensor];
+  if (!fr || !ar || !en || !wp || !se) return { errors: ["未知の装備が含まれています"], totals: null };
+  const auxDefs = b.aux.map((a) => AUX[a]).filter((d) => d != null);
+  const weight = ar.weight + en.weight + wp.weight + se.weight + auxDefs.reduce((s, d) => s + d.weight, 0);
+  const cost = fr.cost + ar.cost + en.cost + wp.cost + se.cost + auxDefs.reduce((s, d) => s + d.cost, 0);
+  const power = wp.power_use + se.power_use + auxDefs.reduce((s, d) => s + d.power_use, 0);
+  const errors: string[] = [];
+  if (weight > fr.capacity) errors.push(`重量超過: 合計${weight} > 耐荷重${fr.capacity}`);
+  if (cost > BUDGET) errors.push(`予算超過: 合計${cost} > 予算${BUDGET}`);
+  if (b.aux.length > fr.aux_slots) errors.push(`補助枠超過: ${b.aux.length}個 > 枠${fr.aux_slots}`);
+  if (power > en.power_out) errors.push(`電力超過: 消費${power} > 出力${en.power_out}`);
+  return {
+    errors,
+    totals: {
+      weight,
+      capacity: fr.capacity,
+      cost,
+      budget: BUDGET,
+      aux_count: b.aux.length,
+      aux_slots: fr.aux_slots,
+      power_use: power,
+      power_out: en.power_out,
+    },
+  };
+}
+
+export const MOVE_STYLES = ["orbit", "seesaw", "chase", "wall"] as const;
+export const MOVE_STYLE_LABELS: Record<string, string> = {
+  orbit: "orbit（周回）",
+  seesaw: "seesaw（前後動）",
+  chase: "chase（追跡）",
+  wall: "wall（壁際）",
+};
+
+export const RULES = [
+  { id: "1v1", label: "1対1", note: "VMエンジン対応" },
+  { id: "2v2", label: "2対2（チーム戦・FFあり・総コスト制）", note: "VMエンジン未実装（サーバー版ルール）" },
+  { id: "royale", label: "バトルロイヤル", note: "VMエンジン未実装（サーバー版ルール）" },
+] as const;
+
+export function buildSummary(b: BuildSel): string {
+  return `${b.frame} / ${b.armor}（${b.armor_distribution}）/ ${b.engine} / ${b.weapon} / ${b.sensor}${b.aux.length ? ` / ${b.aux.join("・")}` : ""}`;
+}

@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+}
+
+/* IronRogicVM ロビー: 格納庫コンソール。常時ダークの計器パネルとして設計する。 */
+:root {
+  color-scheme: dark;
+  --bg: #0b0e0c;
+  --surface: #141815;
+  --surface2: #1a1f1b;
+  --text: #e8e6df;
+  --dim: #8a8f88;
+  --border: #2b332c;
+  --accent: #f5a623;
+  --green: #57e389;
+  --red: #ff5d47;
+  --radius: 6px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2.25rem;
+  }
+  body {
+    background: var(--bg);
+  }
+}
+
+.mono {
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@keyframes radarspin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes blinkdot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+@keyframes scanpulse {
+  0% { box-shadow: 0 0 0 0 rgba(87, 227, 137, 0.35); }
+  100% { box-shadow: 0 0 0 14px rgba(87, 227, 137, 0); }
+}
+.blink { animation: blinkdot 1.2s steps(2, start) infinite; }
+.pulse-ring { animation: scanpulse 1.6s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .blink, .pulse-ring { animation: none; }
+}

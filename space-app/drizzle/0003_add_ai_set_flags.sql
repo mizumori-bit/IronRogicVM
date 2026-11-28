@@ -1,0 +1,3 @@
+ALTER TABLE loadout ADD COLUMN ai_set INTEGER NOT NULL DEFAULT 0;
+--> statement-breakpoint
+ALTER TABLE presets ADD COLUMN ai_set INTEGER NOT NULL DEFAULT 0;
