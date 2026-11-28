@@ -63,12 +63,65 @@ export const SENSORS: Record<
   標準: { radar_turn: 60, scan_range: 600, weight: 5, cost: 10, power_use: 6 },
   高性能: { radar_turn: 90, scan_range: 1000, weight: 10, cost: 25, power_use: 12 },
 };
-export const AUX: Record<string, { weight: number; cost: number; power_use: number }> = {
-  ブースター: { weight: 6, cost: 10, power_use: 4 },
-  追加装甲板: { weight: 8, cost: 10, power_use: 0 },
-  自己修復ユニット: { weight: 6, cost: 15, power_use: 3 },
-  ジャマー: { weight: 5, cost: 12, power_use: 5 },
+/** 補助装備の効果（エンジン equipment.json の effect そのまま。エンジン 0.2.0 で実装済み）。 */
+export type AuxEffect =
+  | {
+      booster_speed_mult: number;
+      booster_accel_mult: number;
+      booster_duration: number;
+      booster_cooldown: number;
+      booster_energy_cost: number;
+    }
+  | { energy_max_bonus: number }
+  | { repair_per_tick: number; repair_round_cap: number }
+  | { jam_scan_mult: Record<string, number> };
+
+export const AUX: Record<
+  string,
+  { weight: number; cost: number; power_use: number; effect: AuxEffect }
+> = {
+  ブースター: {
+    weight: 6,
+    cost: 10,
+    power_use: 4,
+    effect: {
+      booster_speed_mult: 1.5,
+      booster_accel_mult: 1.5,
+      booster_duration: 60,
+      booster_cooldown: 300,
+      booster_energy_cost: 1,
+    },
+  },
+  追加装甲板: { weight: 8, cost: 10, power_use: 0, effect: { energy_max_bonus: 15 } },
+  自己修復ユニット: {
+    weight: 6,
+    cost: 15,
+    power_use: 3,
+    effect: { repair_per_tick: 0.05, repair_round_cap: 20 },
+  },
+  ジャマー: {
+    weight: 5,
+    cost: 12,
+    power_use: 5,
+    effect: { jam_scan_mult: { 簡易: 0.8, 標準: 0.8, 高性能: 0.9 } },
+  },
 };
+
+/** AUX セクションに出す効果の短い説明。 */
+export const AUX_EFFECT_LABELS: Record<string, string> = {
+  ブースター: "一時加速×1.5",
+  追加装甲板: "耐久+15",
+  自己修復ユニット: "毎tick回復（上限20）",
+  ジャマー: "相手の索敵範囲を減衰",
+};
+
+/** 追加装甲板などによる energy_max ボーナスの合算（エンジン build.py と同じ）。 */
+export function auxEnergyBonus(auxNames: string[]): number {
+  return auxNames.reduce((s, name) => {
+    const d = AUX[name];
+    return s + (d && "energy_max_bonus" in d.effect ? d.effect.energy_max_bonus : 0);
+  }, 0);
+}
 
 export interface LocalCheck {
   errors: string[];

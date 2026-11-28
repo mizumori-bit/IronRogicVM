@@ -8,6 +8,7 @@ checkBuild,
 checkOrders,
 eloDelta,
 ORDERS_DEFAULT,
+withOrdersDefaults,
 type BuildSel,
 type Orders,
 } from "./catalog";
@@ -59,6 +60,10 @@ const ordersSchema = z.object({
     power_far: z.number().min(0.1).max(3.0),
     hold_when_energy_below_pct: z.number().min(0).max(50),
   }),
+  // aux キーが無い旧形式の orders は既定 both で補完する（orders_schema.json の default と同じ）
+  aux: z
+    .object({ booster: z.enum(["off", "chase", "retreat", "both"]).default("both") })
+    .default({ booster: "both" }),
 });
 
 const totalsSchema = z.object({
@@ -483,7 +488,8 @@ export const Actions = {
       } | null = null;
       if (lo) {
         const build = parseJson<BuildSel>(lo.buildJson) ?? ({} as BuildSel);
-        const orders = parseJson<Orders>(lo.ordersJson) ?? ORDERS_DEFAULT;
+        const parsedOrders = parseJson<Orders>(lo.ordersJson);
+        const orders = parsedOrders ? withOrdersDefaults(parsedOrders) : ORDERS_DEFAULT;
         const chk = checkBuild(build);
         loadoutView = {
           build,
@@ -507,7 +513,7 @@ export const Actions = {
         presets: presetRows.flatMap((p) => {
           const b = parseJson<BuildSel>(p.buildJson);
           const o = parseJson<Orders>(p.ordersJson);
-          return b && o ? [{ id: p.id, name: p.name, build: b, orders: o }] : [];
+          return b && o ? [{ id: p.id, name: p.name, build: b, orders: withOrdersDefaults(o) }] : [];
         }),
         session: sessionView(sess),
         replayCount: replayRows.length,
@@ -607,7 +613,7 @@ export const Actions = {
       return {
         ok: true,
         build: parseJson<BuildSel>(preset.buildJson) ?? ({} as BuildSel),
-        orders: parseJson<Orders>(preset.ordersJson) ?? ORDERS_DEFAULT,
+        orders: withOrdersDefaults(parseJson<Orders>(preset.ordersJson) ?? ORDERS_DEFAULT),
       };
     },
   }),
@@ -646,7 +652,8 @@ export const Actions = {
       const lo = await loadLoadout(ctx);
       if (!lo) throw new Error("現在の構成が保存されていません");
       const build = parseJson<BuildSel>(lo.buildJson);
-      const orders = parseJson<Orders>(lo.ordersJson);
+      const parsedOrders = parseJson<Orders>(lo.ordersJson);
+      const orders = parsedOrders ? withOrdersDefaults(parsedOrders) : null;
       if (!build || !orders) throw new Error("現在の構成が壊れています");
       const errors = [...checkBuild(build).errors, ...checkOrders(orders)];
       if (errors.length) throw new Error(`構成に問題があります: ${errors.join(" / ")}`);
@@ -1216,6 +1223,7 @@ export const Actions = {
           power_far: 3.0,
           hold_when_energy_below_pct: 10,
         },
+        aux: { booster: "both" },
       };
       const claudeBuild: BuildSel = {
         frame: "標準フレーム",

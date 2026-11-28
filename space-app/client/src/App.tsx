@@ -7,6 +7,7 @@ import { api, type ApiResponse } from "./api";
 import {
 ARMORS,
 AUX,
+AUX_EFFECT_LABELS,
 DISTS,
 ENGINES,
 FRAMES,
@@ -15,6 +16,7 @@ MOVE_STYLES,
 RULES,
 SENSORS,
 WEAPONS,
+auxEnergyBonus,
 buildSummary,
 checkBuildLocal,
 type Battle,
@@ -416,10 +418,11 @@ function CustomEditor({
 
   const fr = FRAMES[b.frame];
   const wp = WEAPONS[b.weapon];
+  const energyBonus = auxEnergyBonus(b.aux);
   const machine =
     fr && wp
       ? [
-          ["耐久（エネルギー）", fr.durability],
+          ["耐久（エネルギー）", energyBonus > 0 ? `${fr.durability + energyBonus}（+${energyBonus}）` : fr.durability],
           ["装甲強度", ARMORS[b.armor]?.strength ?? "—"],
           ["最高速度", ENGINES[b.engine]?.max_speed ?? "—"],
           ["加速", ENGINES[b.engine]?.accel ?? "—"],
@@ -498,7 +501,7 @@ function CustomEditor({
 
       <fieldset className="border border-[var(--border)] bg-[var(--surface)] p-3">
         <legend className="mono px-1 text-[11px] tracking-widest text-[var(--dim)]">
-          AUX 補助装備（効果は stage3・現在は数値のみ）
+          AUX 補助装備
         </legend>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {Object.entries(AUX).map(([name, d]) => {
@@ -516,7 +519,12 @@ function CustomEditor({
                   }
                   className="h-5 w-5 accent-[#f5a623]"
                 />
-                <span className="flex-1 text-sm font-bold">{name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold">{name}</span>
+                  <span className="block text-[11px] text-[var(--dim)]">
+                    {AUX_EFFECT_LABELS[name] ?? ""}
+                  </span>
+                </span>
                 <span className="mono text-[11px] text-[var(--dim)]">
                   重{d.weight} コ{d.cost} 電{d.power_use}
                 </span>
@@ -762,6 +770,29 @@ function OrdersEditor({ orders: o, onChange }: { orders: Orders; onChange: (o: O
         value={o.fire.predictive}
         onChange={(v) => set({ fire: { ...o.fire, predictive: v } })}
       />
+
+      <p className="mono mt-4 text-xs font-bold text-[var(--accent)]">AUX 補助装備</p>
+      <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <label className="block">
+          <span className="text-[11px] text-[var(--dim)]">ブースターの発動条件</span>
+          <select
+            aria-label="ブースターの発動条件"
+            value={o.aux?.booster ?? "both"}
+            onChange={(e) =>
+              set({ aux: { booster: e.target.value as Orders["aux"]["booster"] } })
+            }
+            className="mt-0.5 w-full bg-[var(--surface2)] px-2 py-2 text-sm font-bold text-[var(--text)]"
+          >
+            <option value="off">off（使わない）</option>
+            <option value="chase">chase（追跡時）</option>
+            <option value="retreat">retreat（後退時）</option>
+            <option value="both">both（追跡・後退の両方）</option>
+          </select>
+        </label>
+      </div>
+      <p className="mt-1 text-[11px] text-[var(--dim)]">
+        ブースターを積んでいない構成では発動しません。chase は敵を捕捉中で維持距離の上限より遠いとき、retreat は後退判断中に発動します。
+      </p>
       <p className="mt-1 text-[11px] text-[var(--dim)]">
         火力は機体の firepower_max で頭打ち。rev は orders の版番号（現在 {o.rev}）。
       </p>

@@ -14,6 +14,8 @@ export interface BuildSel {
 
 export type MoveStyle = "orbit" | "seesaw" | "chase" | "wall";
 
+export type BoosterMode = "off" | "chase" | "retreat" | "both";
+
 export interface Orders {
   rev: number;
   target_distance: {
@@ -44,6 +46,7 @@ export interface Orders {
     power_far: number;
     hold_when_energy_below_pct: number;
   };
+  aux: { booster: BoosterMode };
 }
 
 interface FrameDef {
@@ -91,11 +94,24 @@ interface SensorDef {
   cost: number;
   power_use: number;
 }
+/** 補助装備の効果（エンジン equipment.json の effect そのまま。エンジン 0.2.0 で実装済み）。 */
+export type AuxEffect =
+  | {
+      booster_speed_mult: number;
+      booster_accel_mult: number;
+      booster_duration: number;
+      booster_cooldown: number;
+      booster_energy_cost: number;
+    }
+  | { energy_max_bonus: number }
+  | { repair_per_tick: number; repair_round_cap: number }
+  | { jam_scan_mult: Record<string, number> };
+
 interface AuxDef {
   weight: number;
   cost: number;
   power_use: number;
-  effect: string;
+  effect: AuxEffect;
 }
 
 export const BUDGET = 100;
@@ -145,10 +161,31 @@ export const EQUIPMENT: {
     高性能: { radar_turn: 90, scan_range: 1000, weight: 10, cost: 25, power_use: 12 },
   },
   aux: {
-    ブースター: { weight: 6, cost: 10, power_use: 4, effect: "stage3" },
-    追加装甲板: { weight: 8, cost: 10, power_use: 0, effect: "stage3" },
-    自己修復ユニット: { weight: 6, cost: 15, power_use: 3, effect: "stage3" },
-    ジャマー: { weight: 5, cost: 12, power_use: 5, effect: "stage3" },
+    ブースター: {
+      weight: 6,
+      cost: 10,
+      power_use: 4,
+      effect: {
+        booster_speed_mult: 1.5,
+        booster_accel_mult: 1.5,
+        booster_duration: 60,
+        booster_cooldown: 300,
+        booster_energy_cost: 1,
+      },
+    },
+    追加装甲板: { weight: 8, cost: 10, power_use: 0, effect: { energy_max_bonus: 15 } },
+    自己修復ユニット: {
+      weight: 6,
+      cost: 15,
+      power_use: 3,
+      effect: { repair_per_tick: 0.05, repair_round_cap: 20 },
+    },
+    ジャマー: {
+      weight: 5,
+      cost: 12,
+      power_use: 5,
+      effect: { jam_scan_mult: { 簡易: 0.8, 標準: 0.8, 高性能: 0.9 } },
+    },
   },
 };
 
@@ -177,7 +214,17 @@ export const ORDERS_DEFAULT: Orders = {
     power_far: 1.0,
     hold_when_energy_below_pct: 10,
   },
+  aux: { booster: "both" },
 };
+
+/**
+ * 保存済み orders の既定補完。aux キーが無い旧形式（エンジン 0.2.0 以前）の
+ * orders は aux.booster = "both"（orders_schema.json の default）として扱う。
+ */
+export function withOrdersDefaults(o: Orders): Orders {
+  const raw = o as Orders & { aux?: Orders["aux"] };
+  return { ...o, aux: { booster: raw.aux?.booster ?? ORDERS_DEFAULT.aux.booster } };
+}
 
 export interface BuildTotals {
   weight: number;
@@ -259,10 +306,15 @@ export function checkBuild(sel: BuildSel): BuildCheck {
   if ((sel.aux ?? []).length > fr.aux_slots)
     errors.push(`補助枠超過: ${(sel.aux ?? []).length}個 > 枠${fr.aux_slots}`);
   if (powerUse > en.power_out) errors.push(`電力超過: 消費${powerUse} > 出力${en.power_out}`);
+  // 追加装甲板の energy_max ボーナス（build.py の effects 集約と同じく合算）
+  const energyMaxBonus = auxDefs.reduce(
+    (s, a) => s + ("energy_max_bonus" in a.effect ? a.effect.energy_max_bonus : 0),
+    0,
+  );
   const machine: MachineStats | null = errors.length
     ? null
     : {
-        energy_max: fr.durability,
+        energy_max: fr.durability + energyMaxBonus,
         radius: fr.radius,
         armor_strength: ar.strength,
         armor_front: dist.front,
