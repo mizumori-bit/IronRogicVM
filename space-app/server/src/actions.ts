@@ -1356,7 +1356,7 @@ export const Actions = {
 
   importPlayLog: defineAction({
     description:
-      "初回取り込み: IronRogicVM の実戦記録（2026-11-28 Claude戦4戦・play-log）からプロフィール、現在の構成、リプレイを冪等に取り込む。取り込み済みなら何もしない。",
+      "初回取り込み: プロフィール（汎用初期値）と現在の構成の初期値を冪等に取り込む。リプレイは空で始める。取り込み済みなら何もしない。",
     request: z.object({}),
     response: z.object({ imported: z.boolean(), replayCount: z.number() }),
     async handler(ctx): Promise<{ imported: boolean; replayCount: number }> {
@@ -1366,24 +1366,6 @@ export const Actions = {
         const rows = await db.select({ id: schema.replays.id }).from(schema.replays);
         return { imported: false, replayCount: rows.length };
       }
-      const striker: BuildSel = {
-        frame: "標準フレーム",
-        armor: "中装甲",
-        armor_distribution: "全周",
-        engine: "機動型",
-        weapon: "中口径砲",
-        sensor: "標準",
-        aux: [],
-      };
-      const build3: BuildSel = {
-        frame: "標準フレーム",
-        armor: "中装甲",
-        armor_distribution: "前面重視",
-        engine: "機動型",
-        weapon: "大口径砲",
-        sensor: "標準",
-        aux: [],
-      };
       const build4: BuildSel = {
         frame: "標準フレーム",
         armor: "軽装甲",
@@ -1420,23 +1402,12 @@ export const Actions = {
         },
         aux: { booster: "both", emp: "on" },
       };
-      const claudeBuild: BuildSel = {
-        frame: "標準フレーム",
-        armor: "中装甲",
-        armor_distribution: "前面重視",
-        engine: "標準",
-        weapon: "大口径砲",
-        sensor: "標準",
-        aux: [],
-      };
-      // 2026-11-28 12:00 JST を基準日として記録（play-log に日付のみ明記）
-      const base = Date.UTC(2026, 10, 28, 3, 0, 0);
       await db.insert(schema.profile).values({
         id: 1,
-        name: "muse-mi",
-        rating: 1456.270473880646,
+        name: "player",
+        rating: 1500,
         wins: 0,
-        losses: 3,
+        losses: 0,
         draws: 0,
       });
       await db.insert(schema.loadout).values({
@@ -1444,40 +1415,8 @@ export const Actions = {
         buildJson: JSON.stringify(build4),
         ordersJson: JSON.stringify(orders4),
       });
-      const battles: Array<{
-        seed: number;
-        my: number;
-        opp: number;
-        myBuild: BuildSel;
-        oppRating: number | null;
-        hash: string | null;
-      }> = [
-        { seed: 7, my: 303.58, opp: 710.34, myBuild: striker, oppRating: 1516, hash: null },
-        { seed: 8, my: 274.07, opp: 604.2, myBuild: striker, oppRating: null, hash: null },
-        { seed: 9, my: 271.79, opp: 655.2, myBuild: build3, oppRating: null, hash: null },
-        { seed: 10, my: 218.9, opp: 550.85, myBuild: build4, oppRating: null, hash: "61730a61" },
-      ];
-      for (const b of battles) {
-        await db.insert(schema.replays).values({
-          playedAt: base,
-          opponentName: "claude",
-          opponentRating: b.oppRating,
-          myRatingAfter: null,
-          result: "loss",
-          roundsFor: 0,
-          roundsAgainst: 3,
-          scoreFor: b.my,
-          scoreAgainst: b.opp,
-          seed: b.seed,
-          rule: "1v1",
-          logHash: b.hash,
-          myBuildJson: JSON.stringify(b.myBuild),
-          oppBuildJson: JSON.stringify(claudeBuild),
-          roundsJson: null,
-        });
-      }
       ctx.invalidateQueries();
-      return { imported: true, replayCount: battles.length };
+      return { imported: true, replayCount: 0 };
     },
   }),
 } satisfies ActionsModule;

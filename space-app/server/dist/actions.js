@@ -7763,7 +7763,7 @@ var Actions = {
     }
   }),
   importPlayLog: defineAction({
-    description: "\u521D\u56DE\u53D6\u308A\u8FBC\u307F: IronRogicVM \u306E\u5B9F\u6226\u8A18\u9332\uFF082026-11-28 Claude\u62264\u6226\u30FBplay-log\uFF09\u304B\u3089\u30D7\u30ED\u30D5\u30A3\u30FC\u30EB\u3001\u73FE\u5728\u306E\u69CB\u6210\u3001\u30EA\u30D7\u30EC\u30A4\u3092\u51AA\u7B49\u306B\u53D6\u308A\u8FBC\u3080\u3002\u53D6\u308A\u8FBC\u307F\u6E08\u307F\u306A\u3089\u4F55\u3082\u3057\u306A\u3044\u3002",
+    description: "\u521D\u56DE\u53D6\u308A\u8FBC\u307F: \u30D7\u30ED\u30D5\u30A3\u30FC\u30EB\uFF08\u6C4E\u7528\u521D\u671F\u5024\uFF09\u3068\u73FE\u5728\u306E\u69CB\u6210\u306E\u521D\u671F\u5024\u3092\u51AA\u7B49\u306B\u53D6\u308A\u8FBC\u3080\u3002\u30EA\u30D7\u30EC\u30A4\u306F\u7A7A\u3067\u59CB\u3081\u308B\u3002\u53D6\u308A\u8FBC\u307F\u6E08\u307F\u306A\u3089\u4F55\u3082\u3057\u306A\u3044\u3002",
     request: object({}),
     response: object({ imported: boolean2(), replayCount: number2() }),
     async handler(ctx) {
@@ -7773,24 +7773,6 @@ var Actions = {
         const rows = await db.select({ id: replays.id }).from(replays);
         return { imported: false, replayCount: rows.length };
       }
-      const striker = {
-        frame: "\u6A19\u6E96\u30D5\u30EC\u30FC\u30E0",
-        armor: "\u4E2D\u88C5\u7532",
-        armor_distribution: "\u5168\u5468",
-        engine: "\u6A5F\u52D5\u578B",
-        weapon: "\u4E2D\u53E3\u5F84\u7832",
-        sensor: "\u6A19\u6E96",
-        aux: []
-      };
-      const build3 = {
-        frame: "\u6A19\u6E96\u30D5\u30EC\u30FC\u30E0",
-        armor: "\u4E2D\u88C5\u7532",
-        armor_distribution: "\u524D\u9762\u91CD\u8996",
-        engine: "\u6A5F\u52D5\u578B",
-        weapon: "\u5927\u53E3\u5F84\u7832",
-        sensor: "\u6A19\u6E96",
-        aux: []
-      };
       const build4 = {
         frame: "\u6A19\u6E96\u30D5\u30EC\u30FC\u30E0",
         armor: "\u8EFD\u88C5\u7532",
@@ -7827,22 +7809,12 @@ var Actions = {
         },
         aux: { booster: "both", emp: "on" }
       };
-      const claudeBuild = {
-        frame: "\u6A19\u6E96\u30D5\u30EC\u30FC\u30E0",
-        armor: "\u4E2D\u88C5\u7532",
-        armor_distribution: "\u524D\u9762\u91CD\u8996",
-        engine: "\u6A19\u6E96",
-        weapon: "\u5927\u53E3\u5F84\u7832",
-        sensor: "\u6A19\u6E96",
-        aux: []
-      };
-      const base = Date.UTC(2026, 10, 28, 3, 0, 0);
       await db.insert(profile).values({
         id: 1,
-        name: "muse-mi",
-        rating: 1456.270473880646,
+        name: "player",
+        rating: 1500,
         wins: 0,
-        losses: 3,
+        losses: 0,
         draws: 0
       });
       await db.insert(loadout).values({
@@ -7850,33 +7822,8 @@ var Actions = {
         buildJson: JSON.stringify(build4),
         ordersJson: JSON.stringify(orders4)
       });
-      const battles = [
-        { seed: 7, my: 303.58, opp: 710.34, myBuild: striker, oppRating: 1516, hash: null },
-        { seed: 8, my: 274.07, opp: 604.2, myBuild: striker, oppRating: null, hash: null },
-        { seed: 9, my: 271.79, opp: 655.2, myBuild: build3, oppRating: null, hash: null },
-        { seed: 10, my: 218.9, opp: 550.85, myBuild: build4, oppRating: null, hash: "61730a61" }
-      ];
-      for (const b of battles) {
-        await db.insert(replays).values({
-          playedAt: base,
-          opponentName: "claude",
-          opponentRating: b.oppRating,
-          myRatingAfter: null,
-          result: "loss",
-          roundsFor: 0,
-          roundsAgainst: 3,
-          scoreFor: b.my,
-          scoreAgainst: b.opp,
-          seed: b.seed,
-          rule: "1v1",
-          logHash: b.hash,
-          myBuildJson: JSON.stringify(b.myBuild),
-          oppBuildJson: JSON.stringify(claudeBuild),
-          roundsJson: null
-        });
-      }
       ctx.invalidateQueries();
-      return { imported: true, replayCount: battles.length };
+      return { imported: true, replayCount: 0 };
     }
   })
 };
