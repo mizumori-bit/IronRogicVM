@@ -19,7 +19,7 @@
 2. **スコア**: スコア計算（bullet_damage/ram_damage/survival/last_survivor/kill bonus）は「与えたダメージ（HP減少量）」と生死のみを使っており energy を直接参照していない。読み替えが必要だったのはタイムアウト勝者判定のみ（→HP残量）。
 3. **冷却の合算**: `1 + Σ(mult-1)`（2個で 2.2）。
 4. **冷却は legacy 熱モデルの機体にのみ効く**: build機体は `gun_heat_model="none"`（fire_intervalのみ）のままで、仕様「熱は現行どおり」に従い変更していない。そのため build機体に冷却装置を積んでも**現状は戦闘上の効果がない**（`cooling_mult` が machine に入るだけ）。熱ゲートへの効果は直指定 machine（legacy）で検証。build機体に熱を導入するかは別途判断が必要。
-5. **★後方互換と予算（要確認）**: 仕様どおり標準ジェネレーターに cost 10 を課すと、既存 `../play/*.json` 17件中7件（claude-pkg-v3, fujino-pkg1, muse-mi-pkg3/6/7/8/9）が予算超過（105〜110 > 100）で fight 不能になる。play/ は変更不可のため、**generator キー省略時は標準ジェネレーターを cost 0 で付ける**（weight/stats は標準どおり）。明示指定 `"generator": "標準ジェネレーター"` は仕様どおり cost 10 を払う。省略時は selection に generator を書き戻さない（再検証でも同じ扱いになるため）。この例外が不要なら build.py の `gen_given` 分岐を外せばよいが、その場合は旧パッケージの一部が通らなくなる。examples/build_bulwark.json も省略時扱いで通る（明示すると予算110で超過）。
+5. **★後方互換と予算（要確認）**: 仕様どおり標準ジェネレーターに cost 10 を課すと、既存 `../play/*.json` 17件中7件（opponent-pkg-v3, tester-pkg1, player-pkg3/6/7/8/9）が予算超過（105〜110 > 100）で fight 不能になる。play/ は変更不可のため、**generator キー省略時は標準ジェネレーターを cost 0 で付ける**（weight/stats は標準どおり）。明示指定 `"generator": "標準ジェネレーター"` は仕様どおり cost 10 を払う。省略時は selection に generator を書き戻さない（再検証でも同じ扱いになるため）。この例外が不要なら build.py の `gen_given` 分岐を外せばよいが、その場合は旧パッケージの一部が通らなくなる。examples/build_bulwark.json も省略時扱いで通る（明示すると予算110で超過）。
 6. 既存パッケージの再戦結果は変わる（HP/EN分離＋ジェネレーター重量8加算）。fight の engine_version 警告機構は既存のまま。
 
 ## 検証結果（verify_vm1.py の追加分）

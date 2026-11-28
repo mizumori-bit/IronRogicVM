@@ -7,7 +7,7 @@
 - `ホストなら相手から構成と戦闘AIを受け取って、構成と戦闘AI（公平性）と今回のシードを返し…通信終了後各自のVMで戦闘を再生する。この時の戦闘はアプリ上ではリアルタイム戦闘のように見せる` (verbatim build request; battle screen is a real-time-style playback of the exchanged package data)
 - `リプレイ一覧はデフォは日付降順、対戦したプレイヤーの名前やレートでもソートや検索可能に` (verbatim build request; replay list behavior)
 - `対戦ボタン（ホスト/ゲスト）はどちらも募集かける依頼を送る前にバトルルール（サーバー版と同じやつ）選択や求めるレート値などなどを設定できるように` (verbatim build request; pre-match settings sheet)
-- バトルルール3種（①1対1 ②2対2チーム戦・FFあり・EXVS式総コスト制 ③バトルロイヤル）は先輩の2026-11-27の人間視点コメント（MEMORY.md引き出し経由、parent conversationにも同旨）。VMエンジン現行は1v1のみ（FOR_MUSE.md「既知の制限」）なので、ルール選択肢にはその旨を正直に注記する。
+- バトルルール3種（①1対1 ②2対2チーム戦・FFあり・EXVS式総コスト制 ③バトルロイヤル）はオーナーの2026-11-27の人間視点コメント（MEMORY.md引き出し経由、parent conversationにも同旨）。VMエンジン現行は1v1のみ（FOR_MUSE.md「既知の制限」）なので、ルール選択肢にはその旨を正直に注記する。
 
 ## Tested sources
 ### IronRogicVM repo (~/workspace/ironrogic-vm/) vs Altare版 (~/workspace/vm-battle-game/)
@@ -18,16 +18,16 @@
 
 ### 実戦記録 (~/workspace/ironrogic-vm/play/play-log-2026-11-28.md, players/*.json)
 **Used by**: リプレイ一覧の初期行とプロフィール（本人の実記録のみ。捏造行は作らない）
-**Test command**: `cat play/play-log-2026-11-28.md; cat players/muse-mi.json players/claude.json; cat play/muse-mi-build4.json muse-mi-orders4.json`
-**Sample output**: 2026-11-28 Claude戦4戦（シード7〜10、全て claude 3-0勝ち、スコア 710.34/303.58・604.2/274.07・655.2/271.79・550.85/218.9）。muse-mi レート 1456.27（0勝3敗記録）、claude 1516。最新構成 build4＝標準フレーム/軽装甲（前面重視）/標準エンジン/大口径砲/高性能センサー、orders4＝距離500・遠距離火力3.0。
-**Processing**: post_submit_action `importPlayLog` が冪等に（テーブル空のときだけ）この4戦を replays へ取り込み、プロフィール初期値（名前 muse-mi、レート1456）と現在の構成（build4/orders4）をセットする。以後の対戦は battle 完了時にアプリが自動で記録する。
+**Test command**: `cat play/play-log-2026-11-28.md; cat players/player.json players/opponent.json; cat play/player-build4.json player-orders4.json`
+**Sample output**: 2026-11-28 Opponent戦4戦（シード7〜10、全て opponent 3-0勝ち、スコア 710.34/303.58・604.2/274.07・655.2/271.79・550.85/218.9）。player レート 1456.27（0勝3敗記録）、opponent 1516。最新構成 build4＝標準フレーム/軽装甲（前面重視）/標準エンジン/大口径砲/高性能センサー、orders4＝距離500・遠距離火力3.0。
+**Processing**: post_submit_action `importPlayLog` が冪等に（テーブル空のときだけ）この4戦を replays へ取り込み、プロフィール初期値（名前 player、レート1456）と現在の構成（build4/orders4）をセットする。以後の対戦は battle 完了時にアプリが自動で記録する。
 
 ## 戦闘AIの選択チェックとAI作成依頼（2026-11-28 追記・同日訂正）
 - 先行の指示（プリセット行にAI構築依頼ボタン＋AI設定済みバッジ＋実効判定）はユーザーが「指示ミス」と訂正し、下記に差し替え:
 - `戦闘AIにも構築と同じようなプリセットUIがある。違いはどのAIを選択するかをチェックボックスで選ぶところと、「この構築を保存」ボタンの代わりに「現在の構築で戦闘AI作成を依頼」ボタンに変えるところ。今セットされている構築で戦闘AIを作る。AI選択のチェックボックスも含めてプリセットには構築として保存出来て、AI選択のチェックが入っていない場合は出撃しようとしても断られる。` (verbatim edit request, 訂正版)
 - **AI選択チェック**: 戦闘AIパネルに「AI選択：この戦闘AIを選択する」チェックボックスを置く。loadout / presets の `ai_set` カラム（migration 0003）をこのチェック状態として流用し、コード上は `aiSelected` と呼ぶ。判定 `isAiSelected` はフラグのみを見る（orders がデフォルトと違うか等の推定はしない）。orders を手編集してもチェックは変わらない。
 - **プリセット**: 保存は build＋orders＋AI選択チェックをまとめて行い、読み込みで3点セット復元。プリセット行には保存時点のチェック状態を小さく表示（「AI選択 ✓」/「AI未選択」）。プリセット行にAI作成依頼ボタンは置かない。
-- **作成依頼フロー**: 戦闘AIパネルの「現在の構築で戦闘AI作成を依頼」→ クライアントが編集中の構築を saveLoadout で現在の構成として確定してから `requestAiBuild`（引数なし）が requests キューに種別 `ai_build` を積む。payload は対象の build と message（「applyCurrentAi で現在の構成に保存すること」「作成したAIの仕様をユーザーに説明すること」を明記）。Claude は listRequests で受け取り、`applyCurrentAi(orders)` で現在の構成へ書き戻す（orders 保存＋AI選択チェック ON＋未処理の ai_build 依頼を処理済みに）。
+- **作成依頼フロー**: 戦闘AIパネルの「現在の構築で戦闘AI作成を依頼」→ クライアントが編集中の構築を saveLoadout で現在の構成として確定してから `requestAiBuild`（引数なし）が requests キューに種別 `ai_build` を積む。payload は対象の build と message（「applyCurrentAi で現在の構成に保存すること」「作成したAIの仕様をユーザーに説明すること」を明記）。Opponent は listRequests で受け取り、`applyCurrentAi(orders)` で現在の構成へ書き戻す（orders 保存＋AI選択チェック ON＋未処理の ai_build 依頼を処理済みに）。
 - **対戦ゲート**: ロビーの対戦ボタンは AI選択チェックが入っていなければ設定シートを開かず警告文を出す。サーバー側でも `startSearch` が同じ判定で弾く（二重防御）。`returnToLobby` / `beginBattle` が未処理依頼を一括完了するのは recruit/cancel のみ（ai_build を巻き込まない）。
 
 ## 戦闘画面の tick ログ全再生（2026-11-28 追記）
@@ -45,7 +45,7 @@
 - **検証**: 上限9000フレームは既存 ticks と同じ。展開後に r が 1..対戦ラウンド数内・ラウンド順序が逆行しない・同一ラウンド内で t が単調増加・b の x/y が arena 範囲内（丸め誤差ぶん tolerance 1）・b の i が自機 myId か相手 ID のみ（ラウンド内で bot id 集合は不変、自機必須）を検証し、違反はエラーにする。既存 `ticks`（オブジェクト形式）の受け付け・検証は従来どおり変更なし。
 
 ## 起こし用シグナルファイル（2026-11-28 追記）
-- `起こしが必要なボタンは押されたらウェイターと同じやり方でミュゼ美を直接起こせばいい` (verbatim edit request)
+- `起こしが必要なボタンは押されたらウェイターと同じやり方で開発側Museを直接起こせばいい` (verbatim edit request)
 - **仕組み**: ロビー（miyuzemei-norobi）の home-signal.txt と同じ。サーバーが spaceDir に `ironrogic-signal.txt` を書き（特権関数 `writeSignal`、server/src/privileged.ts）、VM 側の signalwaiter が変化を見張って Muse を起こす。中身は未処理（pending）依頼の有無から再計算：pending 1件以上で `firing`、無ければ `idle`、改行なし。
 - **再計算タイミング**: pending キューが変わる全アクション（startSearch / cancelSearch / beginBattle / beginBattleFromFile / returnToLobby / completeBattle）の末尾で `refreshSignal` を呼ぶ。書き込み失敗は握りつぶす（ベストエフォート）。「前回書いた値」の控えで省略しない（ロビーの 2026-11-13 障害事例）：特権ハンドラが実ファイルを読んで同値なら書き換えない。
 - **検証済み**（sandbox）: startSearch→firing、cancelSearch→firing、returnToLobby→idle、beginBattleFromFile→idle を実ファイルで確認。
@@ -99,7 +99,7 @@
 - **機体エディタ**: SENSOR の隣に GENERATOR セレクトを追加（未指定 build は標準ジェネレーター表示で読み込み、触らなければ未指定のまま保存される）。派生ステータスは「耐久（エネルギー）」→「体力」に改名（追加装甲板の +15 内訳は維持）し、「EN上限」「EN回復/tick」「発射コスト倍率」を追加、冷却装置搭載時のみ「冷却倍率」も表示。既存の保存済み build・プリセット・リプレイは generator キー無しのまま壊れない。
 
 ## ラウンド別の戦績内訳表示（2026-11-28 追記）
-- `ラウンドごとの命中数や与えた・受けたダメージが見えれば、組み直しの楽しみがぐっと増す`（外部テスター藤乃の感想、parent conversation 経由）への対応。エンジン側 fight の出力（space_record）の rounds 各要素に myShots / oppShots / myHits / oppHits が追加された。
+- `ラウンドごとの命中数や与えた・受けたダメージが見えれば、組み直しの楽しみがぐっと増す`（外部テスター外部テスターの感想、parent conversation 経由）への対応。エンジン側 fight の出力（space_record）の rounds 各要素に myShots / oppShots / myHits / oppHits が追加された。
 - **スキーマ**: server/src/actions.ts の roundSchema に myShots / oppShots / myHits / oppHits（任意・非負整数）を追加。roundSchema は beginBattle / beginBattleFromFile / battleSchema（session）/ completeBattle の roundsJson 保存 / getReplay で共有されるため、受け取りから保存・詳細表示まで一貫して流れる。既存リプレイ（項目なし）は従来表示のまま（内訳行を出さない）。
 - **表示**: リプレイ詳細ポップアップのラウンド別に発射数（自/敵）・命中数（自/敵、自機命中率つき）を追加し、全ラウンドの発射・命中合計行を出す。戦闘画面の結果パネル（通常・リプレイ再生共通の RoundBreakdown）にも同じ内訳を小さく添える。内訳データが1件も無い対戦では何も表示しない。
 
@@ -156,7 +156,7 @@
 
 ## Rejected approaches
 - **Tried**: 戦闘画面で本物のエンジン（Python）をアプリ内で回す
-  **Why rejected**: VM直通版の設計そのものが「戦闘は各自のVMで再生」。アプリの役割はビジュアル（ロビー/探索中/戦闘の見せ方）で、戦闘画面は交換済みパッケージと結果データに基づくリアルタイム風再生表示に徹する。結果数値はClaudeが beginBattle で渡した実データのみを表示し、アプリ側で勝敗を捏造しない。
+  **Why rejected**: VM直通版の設計そのものが「戦闘は各自のVMで再生」。アプリの役割はビジュアル（ロビー/探索中/戦闘の見せ方）で、戦闘画面は交換済みパッケージと結果データに基づくリアルタイム風再生表示に徹する。結果数値はOpponentが beginBattle で渡した実データのみを表示し、アプリ側で勝敗を捏造しない。
 - **Tried**: 募集先（どの部屋で募集するか）をアプリに固定
   **Why rejected**: ユーザーが明示的に「アプリとしてここで募集しなさいというのは縛らない」。募集先はチャットで事前に伝える運用なので、アプリは依頼内容（ロール/ルール/希望レート/構成）を outbox に記録するだけにする。
 
