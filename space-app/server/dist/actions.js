@@ -6428,7 +6428,13 @@ var replays = sqliteTable("replays", {
   logHash: text("log_hash"),
   myBuildJson: text("my_build_json").notNull(),
   oppBuildJson: text("opp_build_json"),
-  roundsJson: text("rounds_json")
+  roundsJson: text("rounds_json"),
+  ticksJson: text("ticks_json"),
+  tickStep: integer2("tick_step"),
+  arenaW: integer2("arena_w"),
+  arenaH: integer2("arena_h"),
+  tps: integer2("tps"),
+  myId: integer2("my_id")
 });
 
 // src/catalog.ts
@@ -7532,7 +7538,7 @@ var Actions = {
     }
   }),
   completeBattle: defineAction({
-    description: "\u6226\u95D8\u753B\u9762\u306E\u518D\u751F\u304C\u7D42\u308F\u3063\u305F\u3089\u547C\u3076\u3002\u7D50\u679C\u3092\u30EA\u30D7\u30EC\u30A4\u306B\u8A18\u9332\u3057\u3001\u56FA\u5B9A\u5F0FElo\u3067\u30EC\u30FC\u30C8\u3068\u6226\u7E3E\u3092\u66F4\u65B0\u3057\u3066\u30ED\u30D3\u30FC\u3078\u623B\u3059\u3002",
+    description: "\u6226\u95D8\u753B\u9762\u306E\u518D\u751F\u304C\u7D42\u308F\u3063\u305F\u3089\u547C\u3076\u3002\u7D50\u679C\u3092\u30EA\u30D7\u30EC\u30A4\u306B\u8A18\u9332\u3057\u3001\u56FA\u5B9A\u5F0FElo\u3067\u30EC\u30FC\u30C8\u3068\u6226\u7E3E\u3092\u66F4\u65B0\u3057\u3066\u30ED\u30D3\u30FC\u3078\u623B\u3059\u3002\u5BFE\u6226\u306B tick \u30ED\u30B0\u304C\u3042\u308C\u3070\u3001\u30EA\u30D7\u30EC\u30A4\u518D\u751F\u3067\u5B8C\u5168\u518D\u751F\u3067\u304D\u308B\u3088\u3046 tick \u30ED\u30B0\u3068\u518D\u751F\u30E1\u30BF\u60C5\u5831\uFF08tickStep / arena / tps / myId\uFF09\u3082\u30EA\u30D7\u30EC\u30A4\u306B\u4E00\u7DD2\u306B\u4FDD\u5B58\u3059\u308B\u3002",
     privileged: [privileged.writeSignal],
     request: object({}),
     response: object({
@@ -7582,7 +7588,13 @@ var Actions = {
         logHash: battle.logHash,
         myBuildJson: JSON.stringify(battle.myBuild),
         oppBuildJson: JSON.stringify(battle.oppBuild),
-        roundsJson: JSON.stringify(battle.rounds)
+        roundsJson: JSON.stringify(battle.rounds),
+        ticksJson: battle.ticks && battle.ticks.length > 0 ? JSON.stringify(battle.ticks) : null,
+        tickStep: battle.ticks && battle.ticks.length > 0 ? battle.tickStep : null,
+        arenaW: battle.ticks && battle.ticks.length > 0 ? battle.arenaW : null,
+        arenaH: battle.ticks && battle.ticks.length > 0 ? battle.arenaH : null,
+        tps: battle.ticks && battle.ticks.length > 0 ? battle.tps : null,
+        myId: battle.ticks && battle.ticks.length > 0 ? battle.myId : null
       }).returning({ id: replays.id });
       const replay = inserted[0];
       if (!replay)
@@ -7634,7 +7646,8 @@ var Actions = {
         rule: string2(),
         mapId: string2().nullable(),
         mapName: string2(),
-        logHash: string2().nullable()
+        logHash: string2().nullable(),
+        hasTicks: boolean2()
       }))
     }),
     async handler(ctx, args) {
@@ -7669,13 +7682,14 @@ var Actions = {
           rule: r.rule,
           mapId: r.mapId,
           mapName: mapDisplayName(r.mapId),
-          logHash: r.logHash
+          logHash: r.logHash,
+          hasTicks: r.ticksJson != null
         }))
       };
     }
   }),
   getReplay: defineAction({
-    description: "\u30EA\u30D7\u30EC\u30A41\u4EF6\u306E\u8A73\u7D30\uFF08\u4E21\u8005\u306E\u69CB\u6210\u3001\u30E9\u30A6\u30F3\u30C9\u5225\u30C7\u30FC\u30BF\u304C\u3042\u308C\u3070\u305D\u308C\u3082\uFF09\u3092\u8FD4\u3059\u3002",
+    description: "\u30EA\u30D7\u30EC\u30A41\u4EF6\u306E\u8A73\u7D30\uFF08\u4E21\u8005\u306E\u69CB\u6210\u3001\u30E9\u30A6\u30F3\u30C9\u5225\u30C7\u30FC\u30BF\u3001\u4FDD\u5B58\u3055\u308C\u3066\u3044\u308C\u3070 tick \u30ED\u30B0\u3068\u518D\u751F\u30E1\u30BF\u60C5\u5831\u3082\uFF09\u3092\u8FD4\u3059\u3002tick \u304C\u7121\u3044\u65E7\u30EA\u30D7\u30EC\u30A4\u306F ticks=null \u3067\u3001\u518D\u751F\u306F\u30E9\u30A6\u30F3\u30C9\u8981\u7D04\u304B\u3089\u306E\u6A21\u5F0F\u518D\u751F\u306B\u306A\u308B\u3002",
     request: object({ id: number2().int().positive() }),
     response: object({
       id: number2(),
@@ -7696,7 +7710,13 @@ var Actions = {
       map: storedMapSchema,
       myBuild: buildSchema,
       oppBuild: buildSchema.nullable(),
-      rounds: array(roundSchema).nullable()
+      rounds: array(roundSchema).nullable(),
+      ticks: array(tickFrameSchema).nullable(),
+      tickStep: number2().int(),
+      arenaW: number2(),
+      arenaH: number2(),
+      tps: number2().int(),
+      myId: number2().int()
     }),
     async handler(ctx, args) {
       const db = ctx.db();
@@ -7726,7 +7746,19 @@ var Actions = {
         })(),
         myBuild: parseJson(r.myBuildJson) ?? {},
         oppBuild: parseJson(r.oppBuildJson),
-        rounds: parseJson(r.roundsJson)
+        rounds: parseJson(r.roundsJson),
+        ticks: (() => {
+          const raw = parseJson(r.ticksJson);
+          if (!raw)
+            return null;
+          const parsed = array(tickFrameSchema).max(9000).safeParse(raw);
+          return parsed.success && parsed.data.length > 0 ? parsed.data : null;
+        })(),
+        tickStep: r.tickStep ?? 1,
+        arenaW: r.arenaW ?? 1200,
+        arenaH: r.arenaH ?? 900,
+        tps: r.tps ?? 30,
+        myId: r.myId ?? 1
       };
     }
   }),

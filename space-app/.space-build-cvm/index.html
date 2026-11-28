@@ -2012,9 +2012,9 @@ function Or(t) {
     n,
     l = li(),
     i = () => l.status !== "pending",
-    r = M => {
+    r = T => {
       if (!i()) {
-        let C = new Nr(M);
+        let C = new Nr(T);
         h(C), t.onCancel?.(C);
       }
     },
@@ -2026,29 +2026,29 @@ function Or(t) {
     },
     f = () => tl.isFocused() && (t.networkMode === "always" || ll.isOnline()) && t.canRun(),
     m = () => Es(t.networkMode) && t.canRun(),
-    v = M => {
-      if (!i()) n?.(), l.resolve(M);
+    v = T => {
+      if (!i()) n?.(), l.resolve(T);
     },
-    h = M => {
-      if (!i()) n?.(), l.reject(M);
+    h = T => {
+      if (!i()) n?.(), l.reject(T);
     },
-    o = () => new Promise(M => {
+    o = () => new Promise(T => {
       n = C => {
-        if (i() || f()) M(C);
+        if (i() || f()) T(C);
       }, t.onPause?.();
     }).then(() => {
       if (n = void 0, !i()) t.onContinue?.();
     }),
     A = () => {
       if (i()) return;
-      let M,
+      let T,
         C = a === 0 ? t.initialPromise : void 0;
       try {
-        M = C ?? t.fn();
+        T = C ?? t.fn();
       } catch (g) {
-        M = Promise.reject(g);
+        T = Promise.reject(g);
       }
-      Promise.resolve(M).then(v).catch(g => {
+      Promise.resolve(T).then(v).catch(g => {
         if (i()) return;
         let d = t.retry ?? (Ie.isServer() ? 0 : 3),
           y = t.retryDelay ?? uy,
@@ -2112,14 +2112,14 @@ function ld(t) {
               ed(A, () => e.signal, () => m = !0);
             },
             h = wr(e.options, e.fetchOptions),
-            o = async (A, M, C) => {
+            o = async (A, T, C) => {
               if (m) return Promise.reject(e.signal.reason);
-              if (M == null && A.pages.length) return Promise.resolve(A);
+              if (T == null && A.pages.length) return Promise.resolve(A);
               let d = (() => {
                   let D = {
                     client: e.client,
                     queryKey: e.queryKey,
-                    pageParam: M,
+                    pageParam: T,
                     direction: C ? "backward" : "forward",
                     meta: e.options.meta
                   };
@@ -2132,24 +2132,24 @@ function ld(t) {
                 O = C ? td : Pf;
               return {
                 pages: O(A.pages, y, x),
-                pageParams: O(A.pageParams, M, x)
+                pageParams: O(A.pageParams, T, x)
               };
             };
           if (l && i.length) {
             let A = l === "backward",
-              M = A ? sy : nd,
+              T = A ? sy : nd,
               C = {
                 pages: i,
                 pageParams: r
               },
-              g = M(n, C);
+              g = T(n, C);
             u = await o(C, g, A);
           } else {
             let A = t ?? i.length;
             do {
-              let M = s === 0 ? r[0] ?? n.initialPageParam : nd(n, u);
-              if (s > 0 && M == null) break;
-              u = await o(u, M), s++;
+              let T = s === 0 ? r[0] ?? n.initialPageParam : nd(n, u);
+              if (s > 0 && T == null) break;
+              u = await o(u, T), s++;
             } while (s < A);
           }
           return u;
@@ -2666,9 +2666,9 @@ var As = class extends Se {
       h;
     if (e._optimisticResults) {
       let S = this.hasListeners(),
-        T = !S && sd(t, e),
+        M = !S && sd(t, e),
         U = S && od(t, a, e, n);
-      if (T || U) m = {
+      if (M || U) m = {
         ...m,
         ...Ts(f.data, t.options)
       };
@@ -2677,31 +2677,31 @@ var As = class extends Se {
     let {
       error: o,
       errorUpdatedAt: A,
-      status: M
+      status: T
     } = m;
     h = m.data;
     let C = !1;
-    if (e.placeholderData !== void 0 && h === void 0 && M === "pending") {
+    if (e.placeholderData !== void 0 && h === void 0 && T === "pending") {
       let S;
       if (l?.isPlaceholderData && e.placeholderData === r?.placeholderData) S = l.data, C = !0;else S = typeof e.placeholderData === "function" ? e.placeholderData(this.#m?.state.data, this.#m) : e.placeholderData;
-      if (S !== void 0) M = "success", h = ni(l?.data, S, e), v = !0;
+      if (S !== void 0) T = "success", h = ni(l?.data, S, e), v = !0;
     }
     if (e.select && h !== void 0 && !C) if (l && h === i?.data && e.select === this.#c) h = this.#s;else try {
       this.#c = e.select, h = e.select(h), h = ni(l?.data, h, e), this.#s = h, this.#r = null;
     } catch (S) {
       this.#r = S;
     }
-    if (this.#r) o = this.#r, h = this.#s, A = Date.now(), M = "error";
+    if (this.#r) o = this.#r, h = this.#s, A = Date.now(), T = "error";
     let g = m.fetchStatus === "fetching",
-      d = M === "pending",
-      y = M === "error",
+      d = T === "pending",
+      y = T === "error",
       x = d && g,
       O = h !== void 0,
       E = {
-        status: M,
+        status: T,
         fetchStatus: m.fetchStatus,
         isPending: d,
-        isSuccess: M === "success",
+        isSuccess: T === "success",
         isError: y,
         isInitialLoading: x,
         isLoading: x,
@@ -2727,9 +2727,9 @@ var As = class extends Se {
       };
     if (this.options.experimental_prefetchInRender) {
       let S = E.data !== void 0,
-        T = E.status === "error" && !S,
+        M = E.status === "error" && !S,
         U = p => {
-          if (T) p.reject(E.error);else if (S) p.resolve(E.data);
+          if (M) p.reject(E.error);else if (S) p.resolve(E.data);
         },
         at = () => {
           let p = this.#u = E.promise = li();
@@ -2741,10 +2741,10 @@ var As = class extends Se {
           if (t.queryHash === a.queryHash) U(z);
           break;
         case "fulfilled":
-          if (T || E.data !== z.value) at();
+          if (M || E.data !== z.value) at();
           break;
         case "rejected":
-          if (!T || E.error !== z.reason) at();
+          if (!M || E.error !== z.reason) at();
           break;
       }
     }
@@ -3861,11 +3861,11 @@ function qd(t) {
     o = d => {
       n = null, i = !0;
       let y = d.present.map(({
-          since_ms: T,
+          since_ms: M,
           ...U
         }) => ({
           ...U,
-          sinceMs: T
+          sinceMs: M
         })),
         x = {
           you: d.you,
@@ -3878,9 +3878,9 @@ function qd(t) {
       l = d.cursor;
       let E = [];
       if (O != null) {
-        let T = new Map(O.present.map(at => [at.id, at])),
+        let M = new Map(O.present.map(at => [at.id, at])),
           U = new Map(y.map(at => [at.id, at]));
-        for (let at of y) if (!T.has(at.id)) E.push({
+        for (let at of y) if (!M.has(at.id)) E.push({
           type: "join",
           person: at
         });
@@ -3891,20 +3891,20 @@ function qd(t) {
       }
       let S = d.resync === !0 || r;
       r = !1;
-      for (let T of d.changes) {
-        if (T.call_id != null && t.isKnownCall(T.call_id)) continue;
+      for (let M of d.changes) {
+        if (M.call_id != null && t.isKnownCall(M.call_id)) continue;
         S = !0, E.push({
           type: "change",
-          by: T.by,
-          atMs: T.at_ms
+          by: M.by,
+          atMs: M.at_ms
         });
       }
       if (S) t.refresh();
       if (E.length === 0 && !D) m();
-      for (let T of E) m(T);
+      for (let M of E) m(M);
     },
     A = () => (a = !0, e = null, m(), null),
-    M = () => {
+    T = () => {
       if (n = Math.min((n ?? Cd) * 2, Ny), l = null, r = i, e != null) e = null, m();
       return null;
     },
@@ -3927,8 +3927,8 @@ function qd(t) {
       if (!x.ok) {
         let D = O?.error?.code;
         if (typeof D !== "string") return e;
-        if (Oy.has(x.status)) return i ? M() : A();
-        if (D === "peer_operation_unavailable") return M();
+        if (Oy.has(x.status)) return i ? T() : A();
+        if (D === "peer_operation_unavailable") return T();
         return e;
       }
       return o(O?.result), e;
@@ -4314,9 +4314,9 @@ function Id(t = {}) {
             zr();
             let A = await n(r, s, o, f);
             if (!A.ok) {
-              let M = await Fd(A);
-              if (A.status === 404 && Qd(M)) Xd(f), zr();
-              throw Zd(r, "failed after auth refresh", A, M);
+              let T = await Fd(A);
+              if (A.status === 404 && Qd(T)) Xd(f), zr();
+              throw Zd(r, "failed after auth refresh", A, T);
             }
             return l(A, r);
           }
@@ -6793,35 +6793,35 @@ function Nm(t) {
     return null;
   }
   function A(g, d, y, x) {
-    for (var O = null, D = null, E = d, S = d = 0, T = null; E !== null && S < y.length; S++) {
-      E.index > S ? (T = E, E = null) : T = E.sibling;
+    for (var O = null, D = null, E = d, S = d = 0, M = null; E !== null && S < y.length; S++) {
+      E.index > S ? (M = E, E = null) : M = E.sibling;
       var U = h(g, E, y[S], x);
       if (U === null) {
-        E === null && (E = T);
+        E === null && (E = M);
         break;
       }
-      t && E && U.alternate === null && e(g, E), d = i(U, d, S), D === null ? O = U : D.sibling = U, D = U, E = T;
+      t && E && U.alternate === null && e(g, E), d = i(U, d, S), D === null ? O = U : D.sibling = U, D = U, E = M;
     }
     if (S === y.length) return a(g, E), I && _a(g, S), O;
     if (E === null) {
       for (; S < y.length; S++) E = v(g, y[S], x), E !== null && (d = i(E, d, S), D === null ? O = E : D.sibling = E, D = E);
       return I && _a(g, S), O;
     }
-    for (E = n(E); S < y.length; S++) T = o(E, g, S, y[S], x), T !== null && (t && T.alternate !== null && E.delete(T.key === null ? S : T.key), d = i(T, d, S), D === null ? O = T : D.sibling = T, D = T);
+    for (E = n(E); S < y.length; S++) M = o(E, g, S, y[S], x), M !== null && (t && M.alternate !== null && E.delete(M.key === null ? S : M.key), d = i(M, d, S), D === null ? O = M : D.sibling = M, D = M);
     return t && E.forEach(function (at) {
       return e(g, at);
     }), I && _a(g, S), O;
   }
-  function M(g, d, y, x) {
+  function T(g, d, y, x) {
     if (y == null) throw Error(w(151));
-    for (var O = null, D = null, E = d, S = d = 0, T = null, U = y.next(); E !== null && !U.done; S++, U = y.next()) {
-      E.index > S ? (T = E, E = null) : T = E.sibling;
+    for (var O = null, D = null, E = d, S = d = 0, M = null, U = y.next(); E !== null && !U.done; S++, U = y.next()) {
+      E.index > S ? (M = E, E = null) : M = E.sibling;
       var at = h(g, E, U.value, x);
       if (at === null) {
-        E === null && (E = T);
+        E === null && (E = M);
         break;
       }
-      t && E && at.alternate === null && e(g, E), d = i(at, d, S), D === null ? O = at : D.sibling = at, D = at, E = T;
+      t && E && at.alternate === null && e(g, E), d = i(at, d, S), D === null ? O = at : D.sibling = at, D = at, E = M;
     }
     if (U.done) return a(g, E), I && _a(g, S), O;
     if (E === null) {
@@ -6880,7 +6880,7 @@ function Nm(t) {
       if (Si(y)) return A(g, d, y, x);
       if (mi(y)) {
         if (O = mi(y), typeof O !== "function") throw Error(w(150));
-        return y = O.call(y), M(g, d, y, x);
+        return y = O.call(y), T(g, d, y, x);
       }
       if (typeof y.then === "function") return C(g, d, eu(y), x);
       if (y.$$typeof === Ta) return C(g, d, tu(g, y), x);
@@ -7019,12 +7019,12 @@ function qi(t, e, a, n) {
         });
         t: {
           var A = t,
-            M = u;
+            T = u;
           h = e;
           var C = a;
-          switch (M.tag) {
+          switch (T.tag) {
             case 1:
-              if (A = M.payload, typeof A === "function") {
+              if (A = T.payload, typeof A === "function") {
                 v = A.call(C, v, h);
                 break t;
               }
@@ -7033,7 +7033,7 @@ function qi(t, e, a, n) {
             case 3:
               A.flags = A.flags & -65537 | 128;
             case 0:
-              if (A = M.payload, h = typeof A === "function" ? A.call(C, v, h) : A, h === null || h === void 0) break t;
+              if (A = T.payload, h = typeof A === "function" ? A.call(C, v, h) : A, h === null || h === void 0) break t;
               v = St({}, v, h);
               break t;
             case 2:
@@ -9153,7 +9153,7 @@ function lb(t, e) {
         n = n.focusOffset;
         try {
           a.nodeType, i.nodeType;
-        } catch (M) {
+        } catch (T) {
           a = null;
           break t;
         }
@@ -9205,8 +9205,8 @@ function lb(t, e) {
           try {
             var A = Vn(a.type, l);
             t = n.getSnapshotBeforeUpdate(A, i), n.__reactInternalSnapshotBeforeUpdate = t;
-          } catch (M) {
-            st(a, a.return, M);
+          } catch (T) {
+            st(a, a.return, T);
           }
         }
         break;
@@ -10430,14 +10430,14 @@ function Kh() {
               if (h.getSelection) {
                 var o = h.getSelection(),
                   A = u.textContent.length,
-                  M = Math.min(s.start, A),
-                  C = s.end === void 0 ? M : Math.min(s.end, A);
-                !o.extend && M > C && (r = C, C = M, M = r);
-                var g = z0(u, M),
+                  T = Math.min(s.start, A),
+                  C = s.end === void 0 ? T : Math.min(s.end, A);
+                !o.extend && T > C && (r = C, C = T, T = r);
+                var g = z0(u, T),
                   d = z0(u, C);
                 if (g && d && (o.rangeCount !== 1 || o.anchorNode !== g.node || o.anchorOffset !== g.offset || o.focusNode !== d.node || o.focusOffset !== d.offset)) {
                   var y = v.createRange();
-                  y.setStart(g.node, g.offset), o.removeAllRanges(), M > C ? (o.addRange(y), o.extend(d.node, d.offset)) : (y.setEnd(d.node, d.offset), o.addRange(y));
+                  y.setStart(g.node, g.offset), o.removeAllRanges(), T > C ? (o.addRange(y), o.extend(d.node, d.offset)) : (y.setEnd(d.node, d.offset), o.addRange(y));
                 }
               }
             }
@@ -10954,18 +10954,18 @@ function qo(t, e, a, n, l) {
           case "beforetoggle":
             o = xv;
         }
-        var M = (e & 4) !== 0,
-          C = !M && (t === "scroll" || t === "scrollend"),
-          g = M ? h !== null ? h + "Capture" : null : h;
-        M = [];
+        var T = (e & 4) !== 0,
+          C = !T && (t === "scroll" || t === "scrollend"),
+          g = T ? h !== null ? h + "Capture" : null : h;
+        T = [];
         for (var d = f, y; d !== null;) {
           var x = d;
-          if (y = x.stateNode, x = x.tag, x !== 5 && x !== 26 && x !== 27 || y === null || g === null || (x = Yi(d, g), x != null && M.push(Ii(d, x, y))), C) break;
+          if (y = x.stateNode, x = x.tag, x !== 5 && x !== 26 && x !== 27 || y === null || g === null || (x = Yi(d, g), x != null && T.push(Ii(d, x, y))), C) break;
           d = d.return;
         }
-        0 < M.length && (h = new o(h, A, null, a, m), v.push({
+        0 < T.length && (h = new o(h, A, null, a, m), v.push({
           event: h,
-          listeners: M
+          listeners: T
         }));
       }
     }
@@ -10974,27 +10974,27 @@ function qo(t, e, a, n, l) {
         if (h = t === "mouseover" || t === "pointerover", o = t === "mouseout" || t === "pointerout", h && a !== $o && (A = a.relatedTarget || a.fromElement) && (gl(A) || A[ir])) break t;
         if (o || h) {
           if (h = m.window === m ? m : (h = m.ownerDocument) ? h.defaultView || h.parentWindow : window, o) {
-            if (A = a.relatedTarget || a.toElement, o = f, A = A ? gl(A) : null, A !== null && (C = ar(A), M = A.tag, A !== C || M !== 5 && M !== 27 && M !== 6)) A = null;
+            if (A = a.relatedTarget || a.toElement, o = f, A = A ? gl(A) : null, A !== null && (C = ar(A), T = A.tag, A !== C || T !== 5 && T !== 27 && T !== 6)) A = null;
           } else o = null, A = f;
           if (o !== A) {
-            if (M = T0, x = "onMouseLeave", g = "onMouseEnter", d = "mouse", t === "pointerout" || t === "pointerover") M = A0, x = "onPointerLeave", g = "onPointerEnter", d = "pointer";
-            if (C = o == null ? h : _i(o), y = A == null ? h : _i(A), h = new M(x, d + "leave", o, a, m), h.target = C, h.relatedTarget = y, x = null, gl(m) === f && (M = new M(g, d + "enter", A, a, m), M.target = y, M.relatedTarget = C, x = M), C = x, o && A) e: {
-              M = xb, g = o, d = A, y = 0;
-              for (x = g; x; x = M(x)) y++;
+            if (T = T0, x = "onMouseLeave", g = "onMouseEnter", d = "mouse", t === "pointerout" || t === "pointerover") T = A0, x = "onPointerLeave", g = "onPointerEnter", d = "pointer";
+            if (C = o == null ? h : _i(o), y = A == null ? h : _i(A), h = new T(x, d + "leave", o, a, m), h.target = C, h.relatedTarget = y, x = null, gl(m) === f && (T = new T(g, d + "enter", A, a, m), T.target = y, T.relatedTarget = C, x = T), C = x, o && A) e: {
+              T = xb, g = o, d = A, y = 0;
+              for (x = g; x; x = T(x)) y++;
               x = 0;
-              for (var O = d; O; O = M(O)) x++;
-              for (; 0 < y - x;) g = M(g), y--;
-              for (; 0 < x - y;) d = M(d), x--;
+              for (var O = d; O; O = T(O)) x++;
+              for (; 0 < y - x;) g = T(g), y--;
+              for (; 0 < x - y;) d = T(d), x--;
               for (; y--;) {
                 if (g === d || d !== null && g === d.alternate) {
-                  M = g;
+                  T = g;
                   break e;
                 }
-                g = M(g), d = M(d);
+                g = T(g), d = T(d);
               }
-              M = null;
-            } else M = null;
-            o !== null && gp(v, h, o, M, !1), A !== null && C !== null && gp(v, C, A, M, !0);
+              T = null;
+            } else T = null;
+            o !== null && gp(v, h, o, T, !1), A !== null && C !== null && gp(v, C, A, T, !0);
           }
         }
       }
@@ -11036,23 +11036,23 @@ function qo(t, e, a, n, l) {
       if (Xc) t: {
         switch (t) {
           case "compositionstart":
-            var T = "onCompositionStart";
+            var M = "onCompositionStart";
             break t;
           case "compositionend":
-            T = "onCompositionEnd";
+            M = "onCompositionEnd";
             break t;
           case "compositionupdate":
-            T = "onCompositionUpdate";
+            M = "onCompositionUpdate";
             break t;
         }
-        T = void 0;
-      } else vl ? um(t, a) && (T = "onCompositionEnd") : t === "keydown" && a.keyCode === 229 && (T = "onCompositionStart");
-      if (T && (rm && a.locale !== "ko" && (vl || T !== "onCompositionStart" ? T === "onCompositionEnd" && vl && (S = im()) : (Wa = m, jc = "value" in Wa ? Wa.value : Wa.textContent, vl = !0)), E = Ku(f, T), 0 < E.length && (T = new M0(T, t, null, a, m), v.push({
-        event: T,
+        M = void 0;
+      } else vl ? um(t, a) && (M = "onCompositionEnd") : t === "keydown" && a.keyCode === 229 && (M = "onCompositionStart");
+      if (M && (rm && a.locale !== "ko" && (vl || M !== "onCompositionStart" ? M === "onCompositionEnd" && vl && (S = im()) : (Wa = m, jc = "value" in Wa ? Wa.value : Wa.textContent, vl = !0)), E = Ku(f, M), 0 < E.length && (M = new M0(M, t, null, a, m), v.push({
+        event: M,
         listeners: E
-      }), S ? __tunnel.setUrlProp(T, "data", S) : (S = sm(a), S !== null && __tunnel.setUrlProp(T, "data", S)))), S = _v ? Ev(t, a) : Tv(t, a)) T = Ku(f, "onBeforeInput"), 0 < T.length && (E = new M0("onBeforeInput", "beforeinput", null, a, m), v.push({
+      }), S ? __tunnel.setUrlProp(M, "data", S) : (S = sm(a), S !== null && __tunnel.setUrlProp(M, "data", S)))), S = _v ? Ev(t, a) : Tv(t, a)) M = Ku(f, "onBeforeInput"), 0 < M.length && (E = new M0("onBeforeInput", "beforeinput", null, a, m), v.push({
         event: E,
-        listeners: T
+        listeners: M
       }), __tunnel.setUrlProp(E, "data", S));
       vb(v, t, f, a, m);
     }
@@ -11633,7 +11633,7 @@ function Eb(t, e, a, n) {
     case "track":
     case "wbr":
     case "menuitem":
-      for (var M in a) h = a[M], a.hasOwnProperty(M) && h != null && !n.hasOwnProperty(M) && ft(t, e, M, null, n, h);
+      for (var T in a) h = a[T], a.hasOwnProperty(T) && h != null && !n.hasOwnProperty(T) && ft(t, e, T, null, n, h);
       for (f in n) if (h = n[f], o = a[f], n.hasOwnProperty(f) && h !== o && (h != null || o != null)) switch (f) {
         case "children":
         case "dangerouslySetInnerHTML":
@@ -16315,7 +16315,7 @@ function d2({
       phase: "intro",
       bots: []
     }),
-    M = _e(o),
+    T = _e(o),
     C = t.arenaW || 1200,
     g = t.arenaH || 900,
     d = Math.max(1, t.tickStep || 1),
@@ -16728,7 +16728,7 @@ function d2({
           p.fillText(_ === "me" ? R ? "K.O. — ROUND WIN" : "ROUND WIN" : _ === "opp" ? R ? "K.O. — ROUND LOSE" : "ROUND LOSE" : "DRAW", ht / 2, kt / 2 - 80);
         }
         if (k.phase === "done") p.font = "bold 40px ui-monospace, monospace", p.fillStyle = "#e8e6df", p.fillText("BATTLE FINISHED", ht / 2, 100);
-        let ti = M.current;
+        let ti = T.current;
         if (ti.frameIdx !== H || ti.phase !== k.phase || ti.roundNum !== Be || ti.bots.length !== Ha.length || Ha.some((_, R) => Math.abs((ti.bots[R]?.pct ?? -1) - _.pct) >= 0.2)) {
           let _ = {
             roundNum: Be,
@@ -16737,7 +16737,7 @@ function d2({
             phase: k.phase,
             bots: Ha
           };
-          M.current = _, A(_);
+          T.current = _, A(_);
         }
         Fe = requestAnimationFrame(bs);
       };
@@ -16752,7 +16752,7 @@ function d2({
     S = z => {
       r(!1), E(Math.floor(l.current.tickFloat) + z);
     },
-    T = () => {
+    M = () => {
       let z = l.current;
       z.tickFloat = D - 1, z.phase = "done", r(!1), h(!0);
     },
@@ -16860,7 +16860,7 @@ function d2({
           children: "10 ▶▶"
         }), c("button", {
           type: "button",
-          onClick: T,
+          onClick: M,
           className: "mono border border-[var(--border)] bg-[var(--surface)] py-2.5 text-xs font-bold",
           children: "結果まで"
         })]
@@ -16945,7 +16945,7 @@ function y2({
     let o = h.getContext("2d");
     if (!o) return;
     let A = window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-      M = A ? 600 : p2,
+      T = A ? 600 : p2,
       C = A ? 1500 : m2,
       g = A ? 600 : h2,
       d = (ia[t.myBuild.frame]?.radius ?? 18) * 1.6,
@@ -16955,7 +16955,7 @@ function y2({
       D = g2(t.seed * 1000 + 77),
       E = 0,
       S = performance.now(),
-      T = (z, p, N) => {
+      M = (z, p, N) => {
         let tt = ht / 2,
           Tt = kt / 2,
           P = 330 + Math.sin(p * 0.35 + N) * 60,
@@ -16989,13 +16989,13 @@ function y2({
           tt = t.rounds[N.round] ?? t.rounds[t.rounds.length - 1];
         if (!tt) return;
         if (!r.current && N.phase !== "done") {
-          if (N.phaseT += p, N.phase === "intro" && N.phaseT >= M) N.phase = "combat", N.phaseT = 0, Et.roundStart();else if (N.phase === "combat") {
+          if (N.phaseT += p, N.phase === "intro" && N.phaseT >= T) N.phase = "combat", N.phaseT = 0, Et.roundStart();else if (N.phase === "combat") {
             let q = Math.min(1, N.phaseT / C),
               At = 1 - Math.pow(1 - q, 2);
             N.myHp = 100 + (tt.myHp - 100) * At, N.oppHp = 100 + (tt.oppHp - 100) * At, N.myTimer -= p, N.oppTimer -= p;
             let Ue = z / 1000,
-              sa = T(!0, Ue, N.round),
-              Er = T(!1, Ue, N.round),
+              sa = M(!0, Ue, N.round),
+              Er = M(!1, Ue, N.round),
               Pl = oa => {
                 let Ze = oa ? sa : Er,
                   bn = oa ? Er : sa,
@@ -17035,7 +17035,7 @@ function y2({
                 Ze = tt.winner === "me";
               if (window.setTimeout(() => Et.roundEnd(), 500), oa || Ze) {
                 Et.explosion(), Et.data("unit_offline");
-                let bn = T(oa, z / 1000, N.round);
+                let bn = M(oa, z / 1000, N.round);
                 for (let ca = 0; ca < 46; ca++) {
                   let Fe = D() * Math.PI * 2,
                     fa = 60 + D() * 320;
@@ -17079,12 +17079,12 @@ function y2({
         for (let q = 0; q <= kt; q += 100) o.beginPath(), o.moveTo(0, q), o.lineTo(ht, q), o.stroke();
         o.strokeStyle = "rgba(232,230,223,0.35)", o.lineWidth = 3, o.strokeRect(14, 14, ht - 28, kt - 28), o.font = "18px ui-monospace, monospace", o.fillStyle = "rgba(138,143,136,0.9)", o.textAlign = "left", o.fillText("ARENA 1200 x 900", 30, 44), o.textAlign = "right", o.fillText(`SEED ${t.seed}`, ht - 30, 44), Vg(o, t.map?.obstacles ?? [], ht / (t.arenaW || 1200), kt / (t.arenaH || 900), kt);
         let P = z / 1000,
-          ot = T(!0, P, N.round),
-          qt = T(!1, P, N.round);
+          ot = M(!0, P, N.round),
+          qt = M(!1, P, N.round);
         o.beginPath(), o.arc(ot.x, ot.y, 150 + Math.sin(P * 2) * 12, 0, Math.PI * 2), o.strokeStyle = "rgba(87,227,137,0.25)", o.lineWidth = 1.5, o.stroke();
         for (let q of N.bullets) o.beginPath(), o.arc(q.x, q.y, 5, 0, Math.PI * 2), o.fillStyle = q.fromMe ? "#ffd98a" : "#ff9a8a", o.fill();
-        let ua = T(!0, P + 0.08, N.round),
-          V = T(!1, P + 0.08, N.round),
+        let ua = M(!0, P + 0.08, N.round),
+          V = M(!1, P + 0.08, N.round),
           Mt = (q, At, Ue) => Math.hypot(At.x - q.x, At.y - q.y) > 0.4 ? Math.atan2(At.y - q.y, At.x - q.x) : Ue;
         U(ot.x, ot.y, Mt(ot, ua, Math.atan2(qt.y - ot.y, qt.x - ot.x)), Math.atan2(qt.y - ot.y, qt.x - ot.x), d, "#f5a623", N.flashMe, t.myName, N.myHp), U(qt.x, qt.y, Mt(qt, V, Math.atan2(ot.y - qt.y, ot.x - qt.x)), Math.atan2(ot.y - qt.y, ot.x - qt.x), y, "#ff5d47", N.flashOpp, t.opponentName, N.oppHp);
         for (let q of N.sparks) {
@@ -17095,8 +17095,8 @@ function y2({
         let Ut = t.rounds.slice(0, N.round).filter(q => q.winner === "me").length,
           Dt = t.rounds.slice(0, N.round).filter(q => q.winner === "opp").length;
         if (o.fillText(`ROUND ${N.round + 1}   ${Ut} - ${Dt}`, ht / 2, 52), N.phase === "intro") {
-          let q = M - N.phaseT,
-            At = q > M * 0.66 ? "3" : q > M * 0.4 ? "2" : q > M * 0.16 ? "1" : "GO!";
+          let q = T - N.phaseT,
+            At = q > T * 0.66 ? "3" : q > T * 0.4 ? "2" : q > T * 0.16 ? "1" : "GO!";
           o.font = "bold 110px ui-monospace, monospace", o.fillStyle = At === "GO!" ? "#57e389" : "#f5a623", o.fillText(At, ht / 2, kt / 2 - 60), o.font = "bold 34px ui-monospace, monospace", o.fillStyle = "#e8e6df", o.fillText(`ROUND ${N.round + 1}`, ht / 2, kt / 2 - 195);
         }
         if (N.phase === "end") o.font = "bold 64px ui-monospace, monospace", o.fillStyle = tt.winner === "me" ? "#57e389" : tt.winner === "opp" ? "#ff5d47" : "#e8e6df", o.fillText(tt.winner === "me" ? "ROUND WIN" : tt.winner === "opp" ? "ROUND LOSE" : "DRAW", ht / 2, kt / 2 - 80);
@@ -17221,25 +17221,25 @@ function v2({
     battle: u,
     onExitReplay: () => s(null)
   });
-  let A = M => {
-    if (!M.rounds || M.rounds.length === 0 || !M.oppBuild) return;
+  let A = T => {
+    if (!T.rounds || T.rounds.length === 0 || !T.oppBuild) return;
     s({
-      opponentName: M.opponentName,
-      opponentRating: M.opponentRating,
-      oppBuild: M.oppBuild,
-      seed: M.seed ?? 0,
-      rounds: M.rounds,
-      logHash: M.logHash,
+      opponentName: T.opponentName,
+      opponentRating: T.opponentRating,
+      oppBuild: T.oppBuild,
+      seed: T.seed ?? 0,
+      rounds: T.rounds,
+      logHash: T.logHash,
       myName: m?.name ?? "muse-mi",
       myRating: m?.rating ?? 1500,
-      myBuild: M.myBuild,
-      map: M.map,
-      ticks: null,
-      tickStep: 1,
-      arenaW: 1200,
-      arenaH: 900,
-      tps: 30,
-      myId: 1
+      myBuild: T.myBuild,
+      map: T.map,
+      ticks: T.ticks ?? null,
+      tickStep: T.tickStep,
+      arenaW: T.arenaW,
+      arenaH: T.arenaH,
+      tps: T.tps,
+      myId: T.myId
     });
   };
   return b("main", {
@@ -17303,10 +17303,10 @@ function v2({
           })]
         }), o && b("ul", {
           className: "mt-2 space-y-0.5",
-          children: [v?.errors.map(M => b("li", {
+          children: [v?.errors.map(T => b("li", {
             className: "text-xs font-bold text-[var(--red)]",
-            children: ["⚠ ", M]
-          }, M)), h && b("li", {
+            children: ["⚠ ", T]
+          }, T)), h && b("li", {
             className: "text-xs font-bold text-[var(--red)]",
             children: ["⚠ ", h]
           })]
@@ -17333,10 +17333,10 @@ function v2({
       })]
     }), e === "custom" ? n ? c(b2, {
       draft: n,
-      onChange: M => l(M),
+      onChange: T => l(T),
       presets: t.presets,
-      onPresetLoaded: (M, C) => l({
-        build: M,
+      onPresetLoaded: (T, C) => l({
+        build: T,
         orders: C
       })
     }) : c("p", {
@@ -17462,7 +17462,7 @@ function b2({
         orders: S
       });
     },
-    M = ma({
+    T = ma({
       mutationFn: async () => await qe.savePreset({
         name: r.trim(),
         build: t.build,
@@ -17490,12 +17490,12 @@ function b2({
       }),
       onSuccess: ({
         res: S,
-        preset: T
+        preset: M
       }) => {
-        n(S.build, S.orders), v(T), f({
+        n(S.build, S.orders), v(M), f({
           kind: "applied",
-          text: `プリセット「${T.name}」を適用しました`,
-          presetId: T.id
+          text: `プリセット「${M.name}」を適用しました`,
+          presetId: M.id
         }), l.invalidateQueries({
           queryKey: ["state"]
         });
@@ -17509,8 +17509,8 @@ function b2({
       mutationFn: async S => await qe.deletePreset({
         id: S
       }),
-      onSuccess: (S, T) => {
-        v(U => U?.id === T ? null : U), f(U => U?.kind === "applied" && U.presetId === T ? null : U), l.invalidateQueries({
+      onSuccess: (S, M) => {
+        v(U => U?.id === M ? null : U), f(U => U?.kind === "applied" && U.presetId === M ? null : U), l.invalidateQueries({
           queryKey: ["state"]
         });
       },
@@ -17534,8 +17534,8 @@ function b2({
         value: i.frame,
         options: Object.keys(ia),
         detail: S => {
-          let T = ia[S];
-          return T ? `耐久${T.durability} 耐荷重${T.capacity} 補助枠${T.aux_slots} コスト${T.cost}` : "";
+          let M = ia[S];
+          return M ? `耐久${M.durability} 耐荷重${M.capacity} 補助枠${M.aux_slots} コスト${M.cost}` : "";
         },
         onChange: S => o({
           frame: S
@@ -17545,8 +17545,8 @@ function b2({
         value: i.armor,
         options: Object.keys(hr),
         detail: S => {
-          let T = hr[S];
-          return T ? `強度${T.strength} 重量${T.weight} コスト${T.cost}` : "";
+          let M = hr[S];
+          return M ? `強度${M.strength} 重量${M.weight} コスト${M.cost}` : "";
         },
         onChange: S => o({
           armor: S
@@ -17556,8 +17556,8 @@ function b2({
         value: i.armor_distribution,
         options: Object.keys(Df),
         detail: S => {
-          let T = Df[S];
-          return T ? `前${T.front} / 側${T.side} / 後${T.rear}` : "";
+          let M = Df[S];
+          return M ? `前${M.front} / 側${M.side} / 後${M.rear}` : "";
         },
         onChange: S => o({
           armor_distribution: S
@@ -17567,8 +17567,8 @@ function b2({
         value: i.engine,
         options: Object.keys($l),
         detail: S => {
-          let T = $l[S];
-          return T ? `速度${T.max_speed} 加速${T.accel} 出力${T.power_out} 重量${T.weight} コスト${T.cost}` : "";
+          let M = $l[S];
+          return M ? `速度${M.max_speed} 加速${M.accel} 出力${M.power_out} 重量${M.weight} コスト${M.cost}` : "";
         },
         onChange: S => o({
           engine: S
@@ -17578,10 +17578,10 @@ function b2({
         value: i.weapon,
         options: Object.keys(hn),
         detail: S => {
-          let T = hn[S];
-          if (!T) return "";
+          let M = hn[S];
+          if (!M) return "";
           let U = bg[S];
-          return `火力${T.firepower_max} 射程${T.range} 間隔${T.fire_interval} 貫通${T.pierce} 電力${T.power_use} コスト${T.cost}${U ? ` ・${U}` : ""}`;
+          return `火力${M.firepower_max} 射程${M.range} 間隔${M.fire_interval} 貫通${M.pierce} 電力${M.power_use} コスト${M.cost}${U ? ` ・${U}` : ""}`;
         },
         onChange: S => o({
           weapon: S
@@ -17591,10 +17591,10 @@ function b2({
         value: i.sensor,
         options: Object.keys(gn),
         detail: S => {
-          let T = gn[S];
-          if (!T) return "";
+          let M = gn[S];
+          if (!M) return "";
           let U = xg[S];
-          return `索敵${T.scan_range} 旋回${T.radar_turn} 電力${T.power_use} 重量${T.weight} コスト${T.cost}${U ? ` ・${U}` : ""}`;
+          return `索敵${M.scan_range} 旋回${M.radar_turn} 電力${M.power_use} 重量${M.weight} コスト${M.cost}${U ? ` ・${U}` : ""}`;
         },
         onChange: S => o({
           sensor: S
@@ -17604,8 +17604,8 @@ function b2({
         value: i.generator ?? zf,
         options: Object.keys(gr),
         detail: S => {
-          let T = gr[S];
-          return T ? `EN上限${T.en_max} 回復${T.en_regen}/tick 発射コスト×${T.fire_cost_mult} 重量${T.weight} コスト${T.cost}` : "";
+          let M = gr[S];
+          return M ? `EN上限${M.en_max} 回復${M.en_regen}/tick 発射コスト×${M.fire_cost_mult} 重量${M.weight} コスト${M.cost}` : "";
         },
         onChange: S => o({
           generator: S
@@ -17618,7 +17618,7 @@ function b2({
         children: "AUX 補助装備"
       }), c("div", {
         className: "grid grid-cols-1 gap-1.5 sm:grid-cols-2",
-        children: Object.entries(yr).map(([S, T]) => {
+        children: Object.entries(yr).map(([S, M]) => {
           let U = i.aux.includes(S);
           return b("label", {
             className: "flex min-h-11 cursor-pointer items-center gap-2 bg-[var(--surface2)] px-3 py-2",
@@ -17640,7 +17640,7 @@ function b2({
               })]
             }), b("span", {
               className: "mono text-[11px] text-[var(--dim)]",
-              children: ["重", T.weight, " コ", T.cost, " 電", T.power_use]
+              children: ["重", M.weight, " コ", M.cost, " 電", M.power_use]
             })]
           }, S);
         })
@@ -17652,13 +17652,13 @@ function b2({
         children: "DERIVED STATS（エンジン換算）"
       }), c("dl", {
         className: "mt-2 grid grid-cols-3 gap-x-3 gap-y-2",
-        children: E.map(([S, T]) => b("div", {
+        children: E.map(([S, M]) => b("div", {
           children: [c("dt", {
             className: "text-[11px] text-[var(--dim)]",
             children: S
           }), c("dd", {
             className: "mono text-base font-bold",
-            children: T
+            children: M
           })]
         }, String(S)))
       })]
@@ -17727,8 +17727,8 @@ function b2({
           className: "min-w-0 flex-1 border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-sm text-[var(--text)]"
         }), c("button", {
           type: "button",
-          disabled: !r.trim() || M.isPending,
-          onClick: () => M.mutate(),
+          disabled: !r.trim() || T.isPending,
+          onClick: () => T.mutate(),
           className: "mono border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-sm font-bold disabled:opacity-40",
           children: "この構成を保存"
         })]
@@ -18199,7 +18199,7 @@ function S2({
     [s, f] = K(3),
     [m, v] = K(!0),
     [h, o] = K(""),
-    [A, M] = K(""),
+    [A, T] = K(""),
     [C, g] = K(""),
     [d, y] = K(null),
     x = Ng(l),
@@ -18371,7 +18371,7 @@ function S2({
             type: "number",
             "aria-label": "求めるレートの上限",
             value: A,
-            onChange: E => M(E.target.value),
+            onChange: E => T(E.target.value),
             ...{
               name: "desiredMax",
               type: "number",
@@ -18631,7 +18631,7 @@ function E2({
               })]
             }), b("span", {
               className: "mono block text-[11px] text-[var(--dim)]",
-              children: [Xf(m.playedAt), " / ", m.rule, " / ", m.mapName, " / ラウンド ", m.roundsFor, "-", m.roundsAgainst, " / スコア", " ", Math.round(m.scoreFor), "-", Math.round(m.scoreAgainst), m.seed != null ? ` / seed ${m.seed}` : ""]
+              children: [Xf(m.playedAt), " / ", m.rule, " / ", m.mapName, " / ラウンド ", m.roundsFor, "-", m.roundsAgainst, " / スコア", " ", Math.round(m.scoreFor), "-", Math.round(m.scoreAgainst), m.seed != null ? ` / seed ${m.seed}` : "", m.hasTicks ? " / tick記録あり" : ""]
             })]
           }), c("span", {
             className: "mono text-xs text-[var(--dim)]",
@@ -18737,6 +18737,11 @@ function T2({
           }), c("dd", {
             className: "break-all",
             children: l.logHash ? `${l.logHash.slice(0, 16)}…` : "—"
+          }), c("dt", {
+            className: "text-[var(--dim)]",
+            children: "tick記録"
+          }), c("dd", {
+            children: l.ticks && l.ticks.length > 0 ? `あり（${l.ticks.length}フレーム・完全再生）` : "なし（模式再生）"
           })]
         }), l.rounds && l.rounds.length > 0 && b("div", {
           children: [c("p", {
@@ -18840,7 +18845,7 @@ function T2({
               a(l), e();
             },
             className: "mono w-full bg-[var(--accent)] py-3.5 text-base font-bold text-black disabled:opacity-40",
-            children: "▶ 再生"
+            children: l.ticks && l.ticks.length > 0 ? "▶ 再生（tick完全再生）" : "▶ 再生"
           }), (!l.rounds || l.rounds.length === 0 || !l.oppBuild) && c("p", {
             className: "mt-1.5 text-center text-[11px] text-[var(--dim)]",
             children: "ラウンド別ログと相手の構成が残っているリプレイだけ再生できます"

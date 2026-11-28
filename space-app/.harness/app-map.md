@@ -3,13 +3,13 @@
 Source files under `~/workspace/ts-spaces/ironrogicvm-robi/` when this edit started, with line counts. Files marked `*` are in your context in full.
 
 - AGENTS.md (23 lines) *
-- DATA-PLAN.md (143 lines) *
+- DATA-PLAN.md (148 lines) *
 - bunfig.toml (13 lines)
 - client/build.mjs (10 lines)
-- client/dist-cvm/index.html (578 KB)
+- client/dist-cvm/index.html (579 KB)
 - client/index.html (19 lines)
 - client/src/App.tsx (1490 lines)
-- client/src/Battle.tsx (1865 lines)
+- client/src/Battle.tsx (1911 lines)
 - client/src/SoundControls.tsx (41 lines)
 - client/src/api.ts (20 lines) *
 - client/src/catalog.ts (307 lines)

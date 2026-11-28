@@ -138,8 +138,9 @@ function Lobby({ data }: { data: State }) {
       : null;
   const hasErrors = (local?.errors.length ?? 0) > 0 || ordersErr != null;
 
-  // リプレイ再生: 詳細ポップアップの「再生」から、ラウンド要約の模式再生を全画面で開く。
-  // tick ログはリプレイに保存されていないため BattleScreen は模式再生にフォールバックする。
+  // リプレイ再生: 詳細ポップアップの「再生」から全画面で開く。
+  // tick ログが保存されているリプレイは TickBattleScreen で完全再生し、
+  // 無い旧リプレイは BattleScreen がラウンド要約の模式再生にフォールバックする。
   if (playback) {
     return <BattleScreen battle={playback} onExitReplay={() => setPlayback(null)} />;
   }
@@ -157,12 +158,12 @@ function Lobby({ data }: { data: State }) {
       myRating: profile?.rating ?? 1500,
       myBuild: d.myBuild,
       map: d.map,
-      ticks: null,
-      tickStep: 1,
-      arenaW: 1200,
-      arenaH: 900,
-      tps: 30,
-      myId: 1,
+      ticks: d.ticks ?? null,
+      tickStep: d.tickStep,
+      arenaW: d.arenaW,
+      arenaH: d.arenaH,
+      tps: d.tps,
+      myId: d.myId,
     });
   };
 
@@ -1286,6 +1287,7 @@ function ReplayList({ onPlay }: { onPlay: (d: ReplayDetail) => void }) {
                   {fmtDate(r.playedAt)} / {r.rule} / {r.mapName} / ラウンド {r.roundsFor}-{r.roundsAgainst} / スコア{" "}
                   {Math.round(r.scoreFor)}-{Math.round(r.scoreAgainst)}
                   {r.seed != null ? ` / seed ${r.seed}` : ""}
+                  {r.hasTicks ? " / tick記録あり" : ""}
                 </span>
               </span>
               <span className="mono text-xs text-[var(--dim)]">▶</span>
@@ -1360,6 +1362,8 @@ function ReplayDetailModal({
               <dd>{fmtRating(d.myRatingAfter)}</dd>
               <dt className="text-[var(--dim)]">ログハッシュ</dt>
               <dd className="break-all">{d.logHash ? `${d.logHash.slice(0, 16)}…` : "—"}</dd>
+              <dt className="text-[var(--dim)]">tick記録</dt>
+              <dd>{d.ticks && d.ticks.length > 0 ? `あり（${d.ticks.length}フレーム・完全再生）` : "なし（模式再生）"}</dd>
             </dl>
 
             {d.rounds && d.rounds.length > 0 && (
@@ -1462,7 +1466,7 @@ function ReplayDetailModal({
                 }}
                 className="mono w-full bg-[var(--accent)] py-3.5 text-base font-bold text-black disabled:opacity-40"
               >
-                ▶ 再生
+                {d.ticks && d.ticks.length > 0 ? "▶ 再生（tick完全再生）" : "▶ 再生"}
               </button>
               {(!d.rounds || d.rounds.length === 0 || !d.oppBuild) && (
                 <p className="mt-1.5 text-center text-[11px] text-[var(--dim)]">

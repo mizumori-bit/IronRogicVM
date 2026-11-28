@@ -133,6 +133,13 @@
 - **診断**: エフェクト移植で描画が戻ったのではない。戦車型描画（履帯＋車体＋別回転の砲塔・砲身）は tick 再生（TickBattleScreen）にだけ入っており、リプレイ再生が使う模式再生（LegacyBattleScreen）の drawUnit は旧来の三角矢印＋白い砲身バーのまま残っていた。ユーザーのスクリーンショットはリプレイ再生画面で、旧描画が出ていたのが原因。
 - **修正**: LegacyBattleScreen の drawUnit を TickBattleScreen と同型の戦車描画に置換。車体は移動方向（unitPos の微小時間差分）で回転し、砲塔＋砲身は敵方向へ別回転。撃破時（HP 0）は tick 再生と同じ灰色化＋赤×マーク。名前・HPバー・レーダー円・弾・火花・音まわりは不変。サーバー側・保存データは変更なし。
 
+## リプレイへの tick ログ保存（2026-11-28 追記）
+- `tick保存しよう。そうしないとリプレイ見ての戦況分析も不正確になっちゃうし。それにサーバーじゃないから数百ｋ増えるくらいは何ともないだろう。` (verbatim edit request)
+- **保存**: migration 0005 で replays に ticks_json / tick_step / arena_w / arena_h / tps / my_id（全て nullable）を追加。completeBattle が battle.ticks（beginBattle / beginBattleFromFile で渡され session.battleJson に保持された tickFrameSchema 形式）をそのまま JSON で保存し、再生メタ情報も併せて記録する。tick の無い対戦は全て null。
+- **取得**: getReplay が ticks（tickFrameSchema 配列、壊れていたら null）と tickStep / arenaW / arenaH / tps / myId（既定値つき）を返す。listReplays は tick 本体を返さず `hasTicks` フラグのみ追加（一覧行に「tick記録あり」表示、詳細ポップアップに「tick記録」行とフレーム数）。
+- **再生**: App の playReplay が detail の ticks とメタ情報を Battle へ渡す。BattleScreen は既存の分岐どおり ticks があれば TickBattleScreen（完全再生）、無ければ LegacyBattleScreen（模式再生）にフォールバック。旧リプレイ9件は移行なしで従来どおり。
+- **検証済み**（sandbox）: startSearch→beginBattle（ticksCompact、dc/z/ev 付き3フレーム）→completeBattle でリプレイ id=10 に tick 保存、getReplay で tick・メタ情報が往復すること、listReplays で hasTicks=true（新規）/ false（既存9件）を確認。旧リプレイ id=9 は ticks=null で返り模式再生フォールバックが維持される。
+
 ## Long-term data behavior
 - **Refresh policy**: スケジュールなし。画面状態（待機/募集中/キャンセル待ち/対戦中）はDBが正本で、クライアントはポーリングで追随する。Muse（エージェント）は listRequests で未処理の募集依頼/キャンセル告知を確認し、beginBattle / returnToLobby アクションで画面を遷移させる。
 - **Growth**: replays と outbox（Muse宛依頼キュー）は対戦・募集のたびに増える。loadouts はユーザーが保存した分だけ。

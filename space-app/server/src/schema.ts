@@ -71,4 +71,11 @@ export const replays = sqliteTable("replays", {
   myBuildJson: text("my_build_json").notNull(),
   oppBuildJson: text("opp_build_json"),
   roundsJson: text("rounds_json"),
+  // tick ログ（tickFrameSchema 形式の JSON）。tick の無い旧リプレイは null。
+  ticksJson: text("ticks_json"),
+  tickStep: integer("tick_step"),
+  arenaW: integer("arena_w"),
+  arenaH: integer("arena_h"),
+  tps: integer("tps"),
+  myId: integer("my_id"),
 });

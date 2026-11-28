@@ -1091,7 +1091,7 @@ export const Actions = {
 
   completeBattle: defineAction({
     description:
-      "戦闘画面の再生が終わったら呼ぶ。結果をリプレイに記録し、固定式Eloでレートと戦績を更新してロビーへ戻す。",
+      "戦闘画面の再生が終わったら呼ぶ。結果をリプレイに記録し、固定式Eloでレートと戦績を更新してロビーへ戻す。対戦に tick ログがあれば、リプレイ再生で完全再生できるよう tick ログと再生メタ情報（tickStep / arena / tps / myId）もリプレイに一緒に保存する。",
     privileged: [privileged.writeSignal],
     request: z.object({}),
     response: z.object({
@@ -1154,6 +1154,18 @@ export const Actions = {
           myBuildJson: JSON.stringify(battle.myBuild),
           oppBuildJson: JSON.stringify(battle.oppBuild),
           roundsJson: JSON.stringify(battle.rounds),
+          // tick ログもリプレイに保存する（リプレイ再生で完全再生できるように）。
+          // tick の無い対戦（旧形式）は null のまま＝再生は模式再生にフォールバック。
+          ticksJson:
+            battle.ticks && battle.ticks.length > 0
+              ? JSON.stringify(battle.ticks)
+              : null,
+          tickStep:
+            battle.ticks && battle.ticks.length > 0 ? battle.tickStep : null,
+          arenaW: battle.ticks && battle.ticks.length > 0 ? battle.arenaW : null,
+          arenaH: battle.ticks && battle.ticks.length > 0 ? battle.arenaH : null,
+          tps: battle.ticks && battle.ticks.length > 0 ? battle.tps : null,
+          myId: battle.ticks && battle.ticks.length > 0 ? battle.myId : null,
         })
         .returning({ id: schema.replays.id });
       const replay = inserted[0];
@@ -1215,6 +1227,8 @@ export const Actions = {
           mapId: z.string().nullable(),
           mapName: z.string(),
           logHash: z.string().nullable(),
+          // tick ログが保存されているか（一覧では tick 本体は返さない）
+          hasTicks: z.boolean(),
         }),
       ),
     }),
@@ -1254,13 +1268,15 @@ export const Actions = {
           mapId: r.mapId,
           mapName: mapDisplayName(r.mapId),
           logHash: r.logHash,
+          hasTicks: r.ticksJson != null,
         })),
       };
     },
   }),
 
   getReplay: defineAction({
-    description: "リプレイ1件の詳細（両者の構成、ラウンド別データがあればそれも）を返す。",
+    description:
+      "リプレイ1件の詳細（両者の構成、ラウンド別データ、保存されていれば tick ログと再生メタ情報も）を返す。tick が無い旧リプレイは ticks=null で、再生はラウンド要約からの模式再生になる。",
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({
       id: z.number(),
@@ -1282,6 +1298,13 @@ export const Actions = {
       myBuild: buildSchema,
       oppBuild: buildSchema.nullable(),
       rounds: z.array(roundSchema).nullable(),
+      // tick 再生用（保存されていないリプレイは null / 既定値。戦闘画面の battle と同形式）
+      ticks: z.array(tickFrameSchema).nullable(),
+      tickStep: z.number().int(),
+      arenaW: z.number(),
+      arenaH: z.number(),
+      tps: z.number().int(),
+      myId: z.number().int(),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -1315,6 +1338,18 @@ export const Actions = {
         myBuild: parseJson<BuildSel>(r.myBuildJson) ?? ({} as BuildSel),
         oppBuild: parseJson<BuildSel>(r.oppBuildJson),
         rounds: parseJson<z.infer<typeof roundSchema>[]>(r.roundsJson),
+        // 保存された tick ログ。壊れていたら null（模式再生にフォールバック）。
+        ticks: (() => {
+          const raw = parseJson<unknown>(r.ticksJson);
+          if (!raw) return null;
+          const parsed = z.array(tickFrameSchema).max(9000).safeParse(raw);
+          return parsed.success && parsed.data.length > 0 ? parsed.data : null;
+        })(),
+        tickStep: r.tickStep ?? 1,
+        arenaW: r.arenaW ?? 1200,
+        arenaH: r.arenaH ?? 900,
+        tps: r.tps ?? 30,
+        myId: r.myId ?? 1,
       };
     },
   }),

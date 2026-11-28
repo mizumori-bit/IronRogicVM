@@ -2,7 +2,7 @@
   "schema_version": "hatch.probe_ui_session.v1",
   "socket": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/.harness/probe-ui/sock",
   "slug": "ironrogicvm-robi",
-  "url": "https://artifact-capture.invalid/spaces/v2/hatch-audit-264de08e-d4eb-425b-a77b-34a30c7f87d7/",
-  "audit_session_id": "553e9286-828a-4a8c-b652-fec3db33f682",
-  "pid": 82741
+  "url": "https://artifact-capture.invalid/spaces/v2/hatch-audit-89dc0e27-239d-4d2f-bb33-d6be10c50171/",
+  "audit_session_id": "c461078f-b189-4c75-8cf4-293a0236b1b3",
+  "pid": 88947
 }
