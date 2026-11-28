@@ -4,6 +4,7 @@
  "armor_distribution": "前面重視",
  "engine": "標準",
  "weapon": "機関砲",
- "sensor": "標準",
- "aux": []
+ "sensor": "簡易",
+ "aux": [],
+ "generator": "標準ジェネレーター"
 }

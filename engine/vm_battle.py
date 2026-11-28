@@ -139,6 +139,8 @@ def make_package(name, build, orders, seed=1, rating=None):
     check_name(name)
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise VMError("seed は整数")
+    if not (isinstance(build, dict) and build.get("generator")):
+        raise VMError("新規パッケージは generator の明示指定が必須（旧パッケージの無償互換は fight 時のみ）")
     return {"format": FORMAT, "engine_version": ENGINE_VERSION, "name": name, "build": validate_build(build),
             "orders": validate_orders_or_die(orders),
             "rating": float(load_player(name)["rating"] if rating is None else rating), "seed": seed}
