@@ -189,6 +189,27 @@ const tickEventSchema = z.object({
   target: z.number().optional(),
   p: z.number().optional(),
   dmg: z.number().optional(),
+  // emp_pulse / decoy_launch / decoy_hit / suppress_zone 等が使うフィールド。
+  // 戦闘画面のエフェクト・効果音の発生位置と対象の特定に使う。
+  bot: z.number().optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+});
+
+// デコイ本体（engine の _tick_record の dc）: 持ち主 id と位置
+const tickDecoySchema = z.object({
+  o: z.number().int().min(1).max(16),
+  x: z.number(),
+  y: z.number(),
+});
+
+// 制圧領域（engine の _tick_record の z）: 持ち主 id・中心・半径・残り tick 数
+const tickZoneSchema = z.object({
+  o: z.number().int().min(1).max(16),
+  x: z.number(),
+  y: z.number(),
+  r: z.number(),
+  left: z.number(),
 });
 
 const tickFrameSchema = z.object({
@@ -196,6 +217,8 @@ const tickFrameSchema = z.object({
   t: z.number().int().min(0),
   b: z.array(tickBotSchema).min(1).max(16),
   u: z.array(tickBulletSchema).max(300),
+  dc: z.array(tickDecoySchema).max(32).optional(),
+  z: z.array(tickZoneSchema).max(32).optional(),
   ev: z.array(tickEventSchema).max(50).optional(),
 });
 
@@ -221,11 +244,27 @@ const tickBulletCompactSchema = z.tuple([
   z.number(), // p: 火力
 ]);
 
+const tickDecoyCompactSchema = z.tuple([
+  z.number().int().min(1).max(16), // o: 持ち主ID
+  z.number(), // x
+  z.number(), // y
+]);
+
+const tickZoneCompactSchema = z.tuple([
+  z.number().int().min(1).max(16), // o: 持ち主ID
+  z.number(), // x
+  z.number(), // y
+  z.number(), // r: 半径
+  z.number(), // left: 残り tick 数
+]);
+
 const tickFrameCompactSchema = z.object({
   r: z.number().int().min(1).max(99),
   t: z.number().int().min(0),
   b: z.array(tickBotCompactSchema).min(1).max(16),
   u: z.array(tickBulletCompactSchema).max(300),
+  dc: z.array(tickDecoyCompactSchema).max(32).optional(),
+  z: z.array(tickZoneCompactSchema).max(32).optional(),
   ev: z.array(tickEventSchema).max(50).optional(),
 });
 
@@ -387,6 +426,8 @@ function expandTicksCompact(
       b: f.b.map(([i, x, y, d, g, e, rd]) => ({ i, x, y, d, g, e, rd })),
       u: f.u.map(([o, x, y, p]) => ({ o, x, y, p })),
     };
+    if (f.dc) frame.dc = f.dc.map(([o, x, y]) => ({ o, x, y }));
+    if (f.z) frame.z = f.z.map(([o, x, y, r, left]) => ({ o, x, y, r, left }));
     if (f.ev) frame.ev = f.ev;
     return frame;
   });
@@ -897,7 +938,7 @@ export const Actions = {
 
   beginBattle: defineAction({
     description:
-      "Muse（エージェント）用: 対戦相手が見つかり段取り（構成・戦闘AI・シードの交換）が済んだら呼ぶ。画面を戦闘画面へ遷移させる。rounds はVMで再生した結果のラウンド別データ（winner / myScore / oppScore / myHp / oppHp に加え、任意で発射数 myShots / oppShots と命中数 myHits / oppHits の戦績内訳を含められる。内訳はリプレイ詳細と戦闘画面の結果表示に使われる）。ticks はエンジンの全 tick ログ（{r,t,b:[{i,x,y,d,g,e,rd}],u:[{o,x,y,p}],ev?}）で、戦闘画面が tickFloat 補間再生する。量が多い場合は3 tickに1つへ間引いて tickStep=3 で渡す（上限9000フレーム）。ticksCompact は同じ tick ログのコンパクトな配列形式（{r,t,b:[[i,x,y,d,g,e,rd],...],u:[[o,x,y,p],...],ev?}）で、サーバー側で ticks 形式に展開して保存する。ticks と ticksCompact の両方が渡された場合は ticksCompact を優先する。myId は自機の bot id（b[].i、既定1）。arena/tps はエンジンログの arena / tps。map は space_record の map {id, version, sha256, obstacles} をそのまま渡す（任意）。渡さなければ arena_open_01（遮蔽なし）として扱い、対戦とリプレイに保存される。",
+      "Muse（エージェント）用: 対戦相手が見つかり段取り（構成・戦闘AI・シードの交換）が済んだら呼ぶ。画面を戦闘画面へ遷移させる。rounds はVMで再生した結果のラウンド別データ（winner / myScore / oppScore / myHp / oppHp に加え、任意で発射数 myShots / oppShots と命中数 myHits / oppHits の戦績内訳を含められる。内訳はリプレイ詳細と戦闘画面の結果表示に使われる）。ticks はエンジンの全 tick ログ（{r,t,b:[{i,x,y,d,g,e,rd}],u:[{o,x,y,p}],dc?:[{o,x,y}],z?:[{o,x,y,r,left}],ev?}）で、戦闘画面が tickFloat 補間再生する。dc はデコイ本体、z は制圧領域で、戦闘画面のエフェクト描画に使う。量が多い場合は3 tickに1つへ間引いて tickStep=3 で渡す（上限9000フレーム）。ticksCompact は同じ tick ログのコンパクトな配列形式（{r,t,b:[[i,x,y,d,g,e,rd],...],u:[[o,x,y,p],...],dc?:[[o,x,y],...],z?:[[o,x,y,r,left],...],ev?}）で、サーバー側で ticks 形式に展開して保存する。ticks と ticksCompact の両方が渡された場合は ticksCompact を優先する。myId は自機の bot id（b[].i、既定1）。arena/tps はエンジンログの arena / tps。map は space_record の map {id, version, sha256, obstacles} をそのまま渡す（任意）。渡さなければ arena_open_01（遮蔽なし）として扱い、対戦とリプレイに保存される。",
     request: z.object({
       opponentName: z.string().trim().min(1).max(32),
       opponentRating: z.number().min(0).max(4000).nullable(),

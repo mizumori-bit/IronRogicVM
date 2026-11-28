@@ -1,0 +1,141 @@
+{
+  "format": "hatch-space-privileged-contracts-v1",
+  "contracts": [
+    {
+      "name": "consumeTickImport",
+      "request_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "spaceDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spaceDir"
+        ],
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "capabilities": [
+        "filesystem.write"
+      ],
+      "timeout_ms": 10000,
+      "contract_hash": "cef50c0ed7aa2b61933b2b10d5267dcc7b8ba4fec53cb78d87987c7cd613d9a7"
+    },
+    {
+      "name": "readTickImport",
+      "request_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "spaceDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spaceDir"
+        ],
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "missing",
+                  "read_error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "text",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "capabilities": [
+        "filesystem.read"
+      ],
+      "timeout_ms": 30000,
+      "contract_hash": "1ac6ea743a0bcefe91ba1a49b20672fbd03a4ca121b9e40521e9513d5200743c"
+    },
+    {
+      "name": "writeSignal",
+      "request_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "spaceDir": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "enum": [
+              "firing",
+              "idle"
+            ]
+          }
+        },
+        "required": [
+          "spaceDir",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "response_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "capabilities": [
+        "filesystem.write"
+      ],
+      "timeout_ms": 10000,
+      "contract_hash": "c4ab34f904a611b203259e6981d8f600a02b83874f8546a777bbe964f44ca479"
+    }
+  ]
+}

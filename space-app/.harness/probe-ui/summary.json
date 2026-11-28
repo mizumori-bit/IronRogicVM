@@ -1,0 +1,13 @@
+{
+  "schema_version": "hatch.probe_ui_summary.v1",
+  "slug": "ironrogicvm-robi",
+  "session_id": "e0d95fe5-882e-4746-8a0f-bf010fa62277",
+  "observes": 0,
+  "acts": 0,
+  "acts_ok": 0,
+  "interactive_nodes": 0,
+  "viewports_seen": [
+    "mobile"
+  ],
+  "findings": []
+}

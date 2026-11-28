@@ -1,0 +1,126 @@
+{
+  "ok": true,
+  "url": "https://artifact-capture.invalid/spaces/v2/hatch-audit-df498fd4-2f05-43cb-832c-d3824e5c56dd/",
+  "duration_ms": 5983.464762,
+  "output_dir": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T01-01-08Z-380272274",
+  "nav_status": 200,
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900,
+      "screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T01-01-08Z-380272274/screenshot.png",
+      "fullpage_screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T01-01-08Z-380272274/screenshot-full.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T01-01-08Z-380272274/screenshot-mobile.png"
+    }
+  },
+  "targets": null,
+  "mobile_layout": {
+    "viewport_width": 390,
+    "scroll_width": 390,
+    "overflow_px": 0,
+    "widest_selector": null,
+    "verdict": "pass"
+  },
+  "horizontal_scrollers": [],
+  "unreachable_controls": {
+    "desktop": [],
+    "mobile": []
+  },
+  "clipped": {
+    "desktop": [],
+    "mobile": []
+  },
+  "images": {
+    "total": 0,
+    "broken": [],
+    "duplicate": [],
+    "unstable": [],
+    "failed_requests": [],
+    "external_blocked": {
+      "count": 0,
+      "sample": []
+    },
+    "sample_urls": [],
+    "verdict": "pass"
+  },
+  "text_issues": [
+    {
+      "kind": "blank_region",
+      "selector": "body"
+    }
+  ],
+  "console_errors": [
+    "pageerror: process is not defined",
+    "pageerror: process is not defined"
+  ],
+  "console_warnings": [],
+  "external_fetch_failures": 0,
+  "external_fetch_failure_samples": [],
+  "blocked_requests": [],
+  "external_requests": [],
+  "external_requests_dropped": 0,
+  "external_requests_dropped_data_bearing": 0,
+  "transport_ledger_active": true,
+  "egress_lockdown": true,
+  "transport_connections": [
+    {
+      "host": "artifact-capture.invalid",
+      "port": 443,
+      "connects": 2,
+      "bytes_up": 3996,
+      "bytes_down": 2487
+    }
+  ],
+  "transport_udp_attempts": 0,
+  "transport_overflow": 0,
+  "unexplained_transport_hosts": [],
+  "broken_assets": [],
+  "blocked_affordances": [],
+  "interactive_nodes": 0,
+  "aria_snapshot": "",
+  "document_text": {
+    "path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T01-01-08Z-380272274/document-text.txt",
+    "chars": 0,
+    "truncated": false
+  },
+  "audit_session_id": "56a93066-0aef-464f-96ea-23cab9ff4b94",
+  "readiness": {
+    "desktop": {
+      "settled": true,
+      "settle_ms": 889,
+      "in_flight": 0,
+      "network_idle": true,
+      "retried": false
+    },
+    "mobile": {
+      "settled": true,
+      "settle_ms": 567,
+      "in_flight": 0,
+      "network_idle": true,
+      "retried": false
+    }
+  },
+  "color_scheme": {
+    "declared": "dark",
+    "media_dependent": false,
+    "dark_frame": false
+  },
+  "mobile_ms": 1728.86526,
+  "cold_launch_ms": 2578.621416,
+  "desktop_ms": 2280.5442569999996,
+  "browser_launches": 1,
+  "audit_path": "shared-concurrent",
+  "diagnostics": {
+    "audit_path": "shared-concurrent",
+    "concurrent_ran": true,
+    "concurrent_desktop_retry": false,
+    "concurrent_mobile_retry": false,
+    "shared_launch_failed": false,
+    "nav_retries": 0,
+    "settle_retries": 0
+  }
+}

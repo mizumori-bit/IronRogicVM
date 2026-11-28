@@ -33,6 +33,8 @@ type Session,
 type State,
 } from "./catalog";
 import { BattleScreen } from "./Battle";
+import { ensureAudio, setBgmMode } from "./sound";
+import { SoundControls } from "./SoundControls";
 
 const FIELDS = actionFields<typeof Actions>();
 
@@ -55,6 +57,25 @@ export function App() {
     queryFn: () => api.getState({}),
     refetchInterval: 2500,
   });
+
+  // サウンド: ブラウザの自動再生制限のため、AudioContext は最初の
+  // ユーザー操作（タップ/クリック/キー）で初期化する。
+  useEffect(() => {
+    const init = () => ensureAudio();
+    window.addEventListener("pointerdown", init);
+    window.addEventListener("keydown", init);
+    return () => {
+      window.removeEventListener("pointerdown", init);
+      window.removeEventListener("keydown", init);
+    };
+  }, []);
+
+  // BGM: 戦闘画面は戦闘曲、それ以外（ロビー・募集中）はロビー曲。
+  // リプレイ再生中は BattleScreen 側が戦闘曲に切り替える。
+  const inBattle = state.data?.session.state === "battle";
+  useEffect(() => {
+    setBgmMode(inBattle ? "battle" : "lobby");
+  }, [inBattle]);
 
   if (state.isPending) {
     return (
@@ -147,8 +168,11 @@ function Lobby({ data }: { data: State }) {
 
   return (
     <main className={`mx-auto w-full max-w-3xl px-4 ${tab === "custom" ? "pb-40" : "pb-10"}`}>
+      <div className="flex justify-end pt-3">
+        <SoundControls />
+      </div>
       {/* プロフィール＋機体読み出し */}
-      <section className="pt-5">
+      <section className="pt-3">
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="mono text-xs tracking-widest text-[var(--dim)]">PILOT</p>
@@ -1100,6 +1124,9 @@ function SearchingScreen({ session, data }: { session: Session; data: State }) {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-4 pb-10">
+      <div className="flex justify-end pt-3">
+        <SoundControls />
+      </div>
       <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
         <div className="relative h-44 w-44" aria-hidden="true">
           <div className="absolute inset-0 rounded-full border border-[var(--border)]" />

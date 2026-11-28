@@ -1,0 +1,131 @@
+{
+  "ok": true,
+  "url": "https://artifact-capture.invalid/spaces/v2/hatch-audit-afbc93aa-4a99-4b57-b69d-f1e196c09619/",
+  "duration_ms": 6971.293636,
+  "output_dir": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T02-43-17Z-545358589",
+  "nav_status": 200,
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900,
+      "screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T02-43-17Z-545358589/screenshot.png",
+      "fullpage_screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T02-43-17Z-545358589/screenshot-full.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T02-43-17Z-545358589/screenshot-mobile.png"
+    }
+  },
+  "targets": null,
+  "mobile_layout": {
+    "viewport_width": 390,
+    "scroll_width": 390,
+    "overflow_px": 0,
+    "widest_selector": null,
+    "verdict": "pass"
+  },
+  "horizontal_scrollers": [],
+  "unreachable_controls": {
+    "desktop": [],
+    "mobile": []
+  },
+  "clipped": {
+    "desktop": [],
+    "mobile": [
+      {
+        "tag": "p",
+        "text": "自機: 標準フレーム / 重装甲（前面重視）/ 標準 / 中口径砲 / 標準 ／ 敵機: 標準フレーム / 中装甲（前面",
+        "kind": "text_truncated",
+        "overflow_px": 292,
+        "bbox": [
+          16,
+          40,
+          358,
+          17
+        ]
+      }
+    ]
+  },
+  "images": {
+    "total": 0,
+    "broken": [],
+    "duplicate": [],
+    "unstable": [],
+    "failed_requests": [],
+    "external_blocked": {
+      "count": 0,
+      "sample": []
+    },
+    "sample_urls": [],
+    "verdict": "pass"
+  },
+  "text_issues": [],
+  "console_errors": [],
+  "console_warnings": [],
+  "external_fetch_failures": 0,
+  "external_fetch_failure_samples": [],
+  "blocked_requests": [],
+  "external_requests": [],
+  "external_requests_dropped": 0,
+  "external_requests_dropped_data_bearing": 0,
+  "transport_ledger_active": true,
+  "egress_lockdown": true,
+  "transport_connections": [
+    {
+      "host": "artifact-capture.invalid",
+      "port": 443,
+      "connects": 2,
+      "bytes_up": 4060,
+      "bytes_down": 2485
+    }
+  ],
+  "transport_udp_attempts": 0,
+  "transport_overflow": 0,
+  "unexplained_transport_hosts": [],
+  "broken_assets": [],
+  "blocked_affordances": [],
+  "interactive_nodes": 13,
+  "aria_snapshot": "- main:\n  - paragraph: muse-mivscompact-test相手レート 1500\n  - paragraph: ROUND 1/3\n  - paragraph: \"自機: 標準フレーム / 重装甲（前面重視）/ 標準 / 中口径砲 / 標準 ／ 敵機: 標準フレーム / 中装甲（前面重視）/ 標準 / 大口径砲 / 標準\"\n  - text: compact-test 100.0 / 100 muse-mi 100.0 / 100\n  - slider \"再生位置シーク\": \"0\"\n  - text: R1 tick 0（1 / 15）\n  - button \"最初から\"\n  - button \"◀◀ 10\"\n  - button \"一時停止\"\n  - button \"10 ▶▶\"\n  - button \"結果まで\"\n  - group \"再生速度\":\n    - button \"0.5×\"\n    - button \"1×\" [pressed]\n    - button \"2×\"\n    - button \"4×\"\n  - group \"ラウンド切替\":\n    - button \"R1\" [pressed]\n    - button \"R2\"\n    - button \"R3\"\n  - text: \"Space: 再生/停止、←/→: 1tick、Shift+←/→: 10tick\"\n  - paragraph: この画面は、VMエンジンが出力した tick ログ（各 tick の位置・車体/砲塔/レーダーの向き・弾・エネルギー）を補間再生しています。表示中のログは 3 tick に1つへ間引いた版です（元の対戦は 30 tick/秒）。勝敗・スコア・残存エネルギーはVMで再生した実データです。",
+  "document_text": {
+    "path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T02-43-17Z-545358589/document-text.txt",
+    "chars": 567,
+    "truncated": false
+  },
+  "audit_session_id": "1114516d-d9e5-4fd9-8498-7231092ae9c8",
+  "readiness": {
+    "desktop": {
+      "settled": true,
+      "settle_ms": 1286,
+      "in_flight": 0,
+      "network_idle": true,
+      "retried": false
+    },
+    "mobile": {
+      "settled": true,
+      "settle_ms": 1114,
+      "in_flight": 0,
+      "network_idle": true,
+      "retried": false
+    }
+  },
+  "color_scheme": {
+    "declared": "dark",
+    "media_dependent": null,
+    "dark_frame": false
+  },
+  "mobile_ms": 2555.819983,
+  "cold_launch_ms": 2907.4432450000004,
+  "desktop_ms": 2957.2348859999997,
+  "browser_launches": 1,
+  "audit_path": "shared-concurrent",
+  "diagnostics": {
+    "audit_path": "shared-concurrent",
+    "concurrent_ran": true,
+    "concurrent_desktop_retry": false,
+    "concurrent_mobile_retry": false,
+    "shared_launch_failed": false,
+    "nav_retries": 0,
+    "settle_retries": 0
+  }
+}

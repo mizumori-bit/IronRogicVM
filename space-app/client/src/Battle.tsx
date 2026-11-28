@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import {
 FRAMES,
+SENSORS,
 WEAPONS,
 buildSummary,
 mapDisplayName,
@@ -11,6 +12,8 @@ type MapObstacle,
 type TickBot,
 type TickFrame,
 } from "./catalog";
+import { setBgmMode, sfx } from "./sound";
+import { SoundControls } from "./SoundControls";
 
 // 戦闘画面: tick ログがある対戦はエンジンの全 tick を補間再生する（旧VM版ビューア方式）。
 // 車体（d）・砲塔（g）・レーダー（rd）を別々に回転描画し、弾（u）は実位置に描く。
@@ -30,24 +33,42 @@ export function BattleScreen({
   // リプレイ再生モード: 指定時は結果を記録せず、ロビー（リプレイ一覧）へ戻る導線だけ出す
   onExitReplay?: () => void;
 }) {
+  // 戦闘画面・リプレイ再生中は戦闘 BGM。離脱したらロビー BGM に戻す
+  // （App 側も画面状態で切り替えるが、リプレイ再生は App から見えないため）。
+  useEffect(() => {
+    setBgmMode("battle");
+    return () => setBgmMode("lobby");
+  }, []);
+
   const screen =
     battle.ticks && battle.ticks.length > 0 ? (
       <TickBattleScreen battle={battle} onExitReplay={onExitReplay} />
     ) : (
       <LegacyBattleScreen battle={battle} onExitReplay={onExitReplay} />
     );
-  if (!onExitReplay) return screen;
+  if (!onExitReplay)
+    return (
+      <>
+        <div className="mx-auto flex w-full max-w-4xl justify-end px-4 pt-3">
+          <SoundControls />
+        </div>
+        {screen}
+      </>
+    );
   return (
     <>
       <div className="mx-auto flex w-full max-w-4xl items-center justify-between px-4 pt-4">
         <p className="mono text-xs font-bold tracking-widest text-[var(--dim)]">REPLAY</p>
-        <button
-          type="button"
-          onClick={onExitReplay}
-          className="mono border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold"
-        >
-          ← リプレイ一覧に戻る
-        </button>
+        <div className="flex items-center gap-3">
+          <SoundControls />
+          <button
+            type="button"
+            onClick={onExitReplay}
+            className="mono border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs font-bold"
+          >
+            ← リプレイ一覧に戻る
+          </button>
+        </div>
       </div>
       {screen}
     </>
@@ -288,12 +309,39 @@ interface Spark {
   color: string;
 }
 
+// fx-demo.html のパーティクル（画面座標で保持する）。
+// k: s=火花（線）、f=閃光（放射グラデーション）、m=煙（灰色の円が膨らむ）
+interface FxPart {
+  k: "s" | "f" | "m";
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  l: number; // 経過秒
+  L: number; // 寿命秒
+  c: string; // "r,g,b"（煙はグレースケール値の文字列）
+  r: number;
+  r1: number; // 煙の最終半径
+}
+interface FxRing {
+  x: number;
+  y: number;
+  R: number;
+  l: number;
+  L: number;
+  c: string; // "r,g,b"
+}
+
 interface TickPlay {
   tickFloat: number;
   phase: "intro" | "combat" | "end" | "done";
   phaseT: number;
   flashes: Flash[];
   sparks: Spark[];
+  parts: FxPart[];
+  rings: FxRing[];
+  processedIdx: number; // エフェクト/効果音のイベント処理済みフレーム番号
+  lockOn: boolean; // 自機が相手をレーダーロックしているか（ロック取得音の立ち上がり検出用）
   lastIdx: number;
   koRound: number; // KO演出を出したラウンド番号（r）
 }
@@ -353,6 +401,10 @@ function TickBattleScreen({
     phaseT: 0,
     flashes: [],
     sparks: [],
+    parts: [],
+    rings: [],
+    processedIdx: 0,
+    lockOn: false,
     lastIdx: 0,
     koRound: -1,
   });
@@ -432,20 +484,199 @@ function TickBattleScreen({
     const sy = CH / arenaH;
     const framesPerSec = tps / tickStep;
     const metaById = new Map(botsMeta.map((m) => [m.id, m]));
-    let seedState = (battle.seed * 1000 + 77) >>> 0;
-    const rand = () => {
-      seedState |= 0;
-      seedState = (seedState + 0x6d2b79f5) | 0;
-      let t = Math.imul(seedState ^ (seedState >>> 15), 1 | seedState);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
 
     const roundEndIdx = (idx: number): number => {
       const r = ticks[idx]?.r;
       let e = idx;
       while (e + 1 < ticks.length && ticks[e + 1]?.r === r) e += 1;
       return e;
+    };
+
+    /* ---- fx-demo.html 移植: パーティクルとイベント駆動の効果音 ----
+       座標は画面（Canvas）座標で保持し、大きさ・速度はアリーナ単位で受けて
+       sx 倍して取り込む。発射検出は fx-demo と同じ方式（前 tick に近い
+       同一持ち主の弾がない新しい弾）。KO はラウンド最終 tick で e<=0 の機体。 */
+    const px = (x: number) => x * sx;
+    const py = (y: number) => CH - y * sy;
+    const fxRand = (a: number, b: number) => a + Math.random() * (b - a);
+    const fxSpark = (
+      x: number,
+      y: number,
+      n: number,
+      spd: number,
+      life: number,
+      col: string,
+      dirA?: number,
+      spread = 0,
+    ) => {
+      for (let i = 0; i < n; i++) {
+        const a = dirA === undefined ? fxRand(0, Math.PI * 2) : dirA + fxRand(-spread, spread);
+        const s = fxRand(spd * 0.3, spd) * sx;
+        playRef.current.parts.push({
+          k: "s",
+          x,
+          y,
+          vx: Math.cos(a) * s,
+          vy: Math.sin(a) * s,
+          l: 0,
+          L: fxRand(life * 0.5, life),
+          c: col,
+          r: fxRand(1, 2.2) * sx,
+          r1: 0,
+        });
+      }
+    };
+    const fxFlash = (x: number, y: number, r: number, L: number, col = "255,240,200") => {
+      playRef.current.parts.push({ k: "f", x, y, vx: 0, vy: 0, l: 0, L, c: col, r: r * sx, r1: 0 });
+    };
+    const fxSmoke = (
+      x: number,
+      y: number,
+      n: number,
+      r0: number,
+      r1: number,
+      L: number,
+      spd: number,
+    ) => {
+      for (let i = 0; i < n; i++) {
+        const a = fxRand(0, Math.PI * 2);
+        const s = fxRand(0, spd) * sx;
+        playRef.current.parts.push({
+          k: "m",
+          x,
+          y,
+          vx: Math.cos(a) * s,
+          vy: Math.sin(a) * s,
+          l: 0,
+          L: fxRand(L * 0.6, L),
+          c: String(Math.floor(fxRand(60, 110))),
+          r: r0 * sx,
+          r1: fxRand(r1 * 0.6, r1) * sx,
+        });
+      }
+    };
+    const fxRing = (x: number, y: number, R: number, L: number, col: string) => {
+      playRef.current.rings.push({ x, y, R: R * sx, l: 0, L, c: col });
+    };
+    const fxExplode = (x: number, y: number) => {
+      fxFlash(x, y, 90, 0.35);
+      fxFlash(x, y, 50, 0.2, "255,160,60");
+      fxSpark(x, y, 40, 520, 0.9, "255,190,80");
+      fxSpark(x, y, 16, 300, 0.7, "255,255,220");
+      fxSmoke(x, y, 22, 12, 48, 2.0, 90);
+      fxRing(x, y, 120, 0.5, "255,170,80");
+      sfx.explosion();
+      sfx.data("unit_offline"); // KO 時は explosion に重ねる
+    };
+
+    const oppBotId = ticks[0]?.b.find((b) => b.i !== battle.myId)?.i ?? -1;
+    const weaponOf = (id: number): string | null =>
+      id === battle.myId
+        ? battle.myBuild.weapon
+        : id === oppBotId
+          ? battle.oppBuild.weapon
+          : null;
+    const myScanRange = SENSORS[battle.myBuild.sensor]?.scan_range ?? 600;
+
+    // フレーム i を通過したときのエフェクト・効果音（前進再生時のみ呼ばれる）
+    const processFrame = (i: number) => {
+      const cur = ticks[i];
+      if (!cur) return;
+      const st = playRef.current;
+      const prv = i > 0 ? ticks[i - 1] : undefined;
+      const sameRound = prv && prv.r === cur.r ? prv : null;
+      if (!sameRound) st.lockOn = false;
+      if (sameRound) {
+        // 発射検出: 前 tick に近い同一持ち主の弾がない新しい弾
+        for (const u of cur.u) {
+          let matched = false;
+          for (const q of sameRound.u) {
+            if (q.o === u.o && Math.hypot(q.x - u.x, q.y - u.y) < 45) {
+              matched = true;
+              break;
+            }
+          }
+          if (matched) continue;
+          const owner = cur.b.find((b) => b.i === u.o);
+          if (!owner) continue;
+          const a = (owner.g * Math.PI) / 180;
+          const X = px(owner.x + Math.sin(a) * 24);
+          const Y = py(owner.y + Math.cos(a) * 24);
+          const weapon = weaponOf(u.o);
+          const mis = weapon === "誘導ミサイル";
+          fxFlash(X, Y, mis ? 26 : 34, 0.12);
+          fxSpark(X, Y, mis ? 6 : 9, 380, 0.25, "255,210,120", Math.atan2(-Math.cos(a), Math.sin(a)), 0.5);
+          if (mis) fxSmoke(X, Y, 3, 4, 12, 0.6, 40);
+          if (mis) sfx.missile();
+          else if (weapon === "長距離砲") sfx.data("railgun_shot");
+          else sfx.cannon();
+        }
+        // レーダーロック取得（自機→相手）: 索敵範囲内かつレーダーが相手方向を
+        // 向いた瞬間の立ち上がりで target_lock + radar_ping を鳴らす
+        const me = cur.b.find((b) => b.i === battle.myId);
+        const op = cur.b.find((b) => b.i === oppBotId);
+        if (me && op && me.e > 0 && op.e > 0) {
+          const dist = Math.hypot(op.x - me.x, op.y - me.y);
+          const bearing = ((Math.atan2(op.x - me.x, op.y - me.y) * 180) / Math.PI + 360) % 360;
+          const diff = Math.abs(((bearing - me.rd + 540) % 360) - 180);
+          const locked = dist <= myScanRange && diff <= 30;
+          if (locked && !st.lockOn) {
+            sfx.data("target_lock");
+            sfx.data("radar_ping");
+          }
+          st.lockOn = locked;
+        } else {
+          st.lockOn = false;
+        }
+      }
+      for (const e of cur.ev ?? []) {
+        if (e.type === "hit") {
+          const tb = e.target != null ? cur.b.find((b) => b.i === e.target) : undefined;
+          if (tb) {
+            const X = px(tb.x);
+            const Y = py(tb.y);
+            fxSpark(X, Y, 14, 320, 0.4, "255,200,90");
+            fxSpark(X, Y, 6, 200, 0.3, "255,255,255");
+            fxFlash(X, Y, 16, 0.1);
+          }
+          sfx.hit();
+          // 装甲で大きく減衰した被弾（実ダメージが弾の火力の4割以下）は
+          // shield_deflect を hit に重ねる
+          if (e.p != null && e.dmg != null && e.p > 0 && e.dmg <= e.p * 0.4)
+            sfx.data("shield_deflect");
+        } else if (e.type === "emp_pulse") {
+          const bb = e.bot != null ? cur.b.find((b) => b.i === e.bot) : undefined;
+          if (bb) {
+            const X = px(bb.x);
+            const Y = py(bb.y);
+            fxRing(X, Y, 400, 0.8, "90,200,255");
+            fxRing(X, Y, 260, 0.6, "160,230,255");
+            fxFlash(X, Y, 50, 0.2, "120,210,255");
+          }
+          sfx.emp();
+        } else if (e.type === "decoy_launch") {
+          if (e.x != null && e.y != null) {
+            const X = px(e.x);
+            const Y = py(e.y);
+            fxSmoke(X, Y, 8, 5, 20, 0.9, 70);
+            fxSpark(X, Y, 5, 150, 0.3, "200,200,200");
+          }
+          sfx.decoy();
+        } else if (e.type === "decoy_hit") {
+          const d =
+            (sameRound?.dc ?? []).find((q) => q.o === e.bot) ??
+            (cur.dc ?? []).find((q) => q.o === e.bot);
+          if (d) {
+            const X = px(d.x);
+            const Y = py(d.y);
+            fxSpark(X, Y, 10, 260, 0.35, "255,170,60");
+            fxFlash(X, Y, 20, 0.12);
+          }
+          sfx.blip();
+        } else if (e.type === "suppress_zone") {
+          sfx.blip();
+        }
+      }
     };
 
     const interpBot = (frame: TickFrame, next: TickFrame | null, id: number, frac: number) => {
@@ -479,14 +710,17 @@ function TickBattleScreen({
           if (st.phaseT >= introMs) {
             st.phase = "combat";
             st.phaseT = 0;
+            sfx.roundStart();
           }
         } else if (st.phase === "combat") {
           const prevIdx = Math.floor(st.tickFloat);
           st.tickFloat += (dt / 1000) * framesPerSec * speedRef.current;
           const endIdx = roundEndIdx(Math.min(prevIdx, total - 1));
-          // 通過したフレームで被弾フラッシュを検出（エネルギー低下）
+          // 通過したフレームで被弾フラッシュを検出（エネルギー低下）し、
+          // エフェクト/効果音のイベント処理を行う
           const newIdx = Math.min(Math.floor(st.tickFloat), total - 1);
           for (let i = Math.max(prevIdx + 1, 1); i <= newIdx; i++) {
+            processFrame(i);
             const cur = ticks[i];
             const prv = ticks[i - 1];
             if (!cur || !prv || cur.r !== prv.r) continue;
@@ -495,35 +729,24 @@ function TickBattleScreen({
               if (pb && pb.e - b.e >= 2.5) st.flashes.push({ x: b.x, y: b.y, frame: i });
             }
           }
+          st.processedIdx = newIdx;
           st.lastIdx = newIdx;
           if (st.tickFloat >= endIdx) {
             st.tickFloat = endIdx;
             st.phase = "end";
             st.phaseT = 0;
             // KO演出: ラウンド最終フレームで撃破された機体に爆発
+            // （fx-demo の閃光・火花・煙・リング＋爆発音）
             const lastFrame = ticks[endIdx];
             const roundNum = lastFrame?.r ?? -1;
             if (lastFrame && st.koRound !== roundNum) {
               st.koRound = roundNum;
               for (const b of lastFrame.b) {
                 if (b.e > 0) continue;
-                const cxp = b.x * sx;
-                const cyp = CH - b.y * sy;
-                for (let k = 0; k < 46; k++) {
-                  const a = rand() * Math.PI * 2;
-                  const sp = 60 + rand() * 320;
-                  st.sparks.push({
-                    x: cxp,
-                    y: cyp,
-                    vx: Math.cos(a) * sp,
-                    vy: Math.sin(a) * sp,
-                    life: 0,
-                    max: 500 + rand() * 700,
-                    color: rand() > 0.4 ? "#f5a623" : "#ff5d47",
-                  });
-                }
+                fxExplode(px(b.x), py(b.y));
               }
             }
+            window.setTimeout(() => sfx.roundEnd(), 500);
           }
         } else if (st.phase === "end") {
           st.phaseT += dt;
@@ -553,6 +776,23 @@ function TickBattleScreen({
         sp.y += sp.vy * step;
         return sp.life < sp.max;
       });
+      // fx パーティクル更新（fx-demo と同じく、再生中だけ時間を進める）
+      if (playingRef.current) {
+        const fxStep = (dt / 1000) * speedRef.current;
+        for (const p of st.parts) {
+          p.l += fxStep;
+          p.x += p.vx * fxStep;
+          p.y += p.vy * fxStep;
+          if (p.k === "s" || p.k === "m") {
+            const d = Math.pow(p.k === "s" ? 0.04 : 0.25, fxStep);
+            p.vx *= d;
+            p.vy *= d;
+          }
+        }
+        st.parts = st.parts.filter((p) => p.l < p.L);
+        for (const r of st.rings) r.l += fxStep;
+        st.rings = st.rings.filter((r) => r.l < r.L);
+      }
 
       // ---- 描画 ----
       const idx = Math.max(0, Math.min(Math.floor(st.tickFloat), total - 1));
@@ -586,11 +826,63 @@ function TickBattleScreen({
       ctx.textAlign = "right";
       ctx.fillText(`SEED ${battle.seed}`, CW - 30, 44);
 
-      const px = (x: number) => x * sx;
-      const py = (y: number) => CH - y * sy;
-
       // 遮蔽物（機体・弾・フラッシュの下に描く）
       drawObstacles(ctx, battle.map?.obstacles ?? [], sx, sy, CH);
+
+      // 制圧領域（z）: 持ち主色の半透明の円＋ゆらぎ＋破線リング（fx-demo 移植）
+      const nowSec = now / 1000;
+      for (const z of tick.z ?? []) {
+        const colHex = metaById.get(z.o)?.color ?? "#ffffff";
+        const fade = Math.min(1, z.left / 10);
+        const cxp = px(z.x);
+        const cyp = py(z.y);
+        ctx.save();
+        ctx.beginPath();
+        for (let a = 0; a <= 64; a++) {
+          const th = (a / 64) * Math.PI * 2;
+          const rr =
+            z.r *
+            sx *
+            (1 + 0.04 * Math.sin(th * 5 + nowSec * 3) + 0.03 * Math.sin(th * 3 - nowSec * 4.3));
+          const X = cxp + Math.cos(th) * rr;
+          const Y = cyp + Math.sin(th) * rr;
+          if (a === 0) ctx.moveTo(X, Y);
+          else ctx.lineTo(X, Y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = hexA(colHex, 0.16 * fade + 0.04 * Math.sin(nowSec * 6));
+        ctx.fill();
+        ctx.strokeStyle = hexA(colHex, 0.6 * fade);
+        ctx.setLineDash([8, 6]);
+        ctx.lineDashOffset = -nowSec * 20;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // デコイ（dc）: 持ち主色の半透明の円＋破線＋十字（fx-demo 移植）
+      for (const d of tick.dc ?? []) {
+        const colHex = metaById.get(d.o)?.color ?? "#ffffff";
+        ctx.save();
+        ctx.translate(px(d.x), py(d.y));
+        ctx.globalAlpha = 0.55 + 0.25 * Math.sin(now / 90);
+        ctx.fillStyle = colHex;
+        ctx.beginPath();
+        ctx.arc(0, 0, 13 * sx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(-6 * sx, 0);
+        ctx.lineTo(6 * sx, 0);
+        ctx.moveTo(0, -6 * sx);
+        ctx.lineTo(0, 6 * sx);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // 被弾フラッシュ
       st.flashes = st.flashes.filter((f) => idx - f.frame < 10);
@@ -773,6 +1065,57 @@ function TickBattleScreen({
       }
       ctx.globalAlpha = 1;
 
+      // fx パーティクル（fx-demo 移植: 煙は通常合成、閃光・火花は加算、最後にリング）
+      ctx.save();
+      for (const p of st.parts) {
+        if (p.k !== "m") continue;
+        const u = p.l / p.L;
+        ctx.globalAlpha = 0.5 * (1 - u);
+        ctx.fillStyle = `rgb(${p.c},${p.c},${Number(p.c) + 10})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + (p.r1 - p.r) * u, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "lighter";
+      for (const p of st.parts) {
+        const u = p.l / p.L;
+        if (p.k === "f") {
+          const r = p.r * (0.6 + 0.8 * u);
+          const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+          gr.addColorStop(0, `rgba(${p.c},${1 - u})`);
+          gr.addColorStop(1, `rgba(${p.c},0)`);
+          ctx.fillStyle = gr;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.k === "s") {
+          ctx.globalAlpha = 1 - u;
+          ctx.strokeStyle = `rgb(${p.c})`;
+          ctx.lineWidth = p.r;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+      for (const r of st.rings) {
+        const u = r.l / r.L;
+        const e = 1 - Math.pow(1 - u, 2);
+        ctx.strokeStyle = `rgba(${r.c},${0.9 * (1 - u)})`;
+        ctx.lineWidth = 4 * (1 - u) + 1;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.R * e, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(${r.c},${0.35 * (1 - u)})`;
+        ctx.lineWidth = 10 * (1 - u);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.R * e * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+
       // ラウンド表示（決着済みラウンド＋現在の end フェーズ分を数える）
       const roundNum = tick.r;
       const decided = battle.rounds.slice(0, Math.max(0, roundNum - 1));
@@ -855,8 +1198,12 @@ function TickBattleScreen({
     const st = playRef.current;
     st.tickFloat = Math.max(0, Math.min(totalFrames - 1, frameFloat));
     st.lastIdx = Math.floor(st.tickFloat);
+    st.processedIdx = Math.floor(st.tickFloat);
+    st.lockOn = false;
     st.flashes = [];
     st.sparks = [];
+    st.parts = [];
+    st.rings = [];
     if (st.phase === "done") setFinished(false);
     st.phase = withIntro ? "intro" : "combat";
     st.phaseT = 0;
@@ -1222,6 +1569,7 @@ function LegacyBattleScreen({
         if (st.phase === "intro" && st.phaseT >= introMs) {
           st.phase = "combat";
           st.phaseT = 0;
+          sfx.roundStart();
         } else if (st.phase === "combat") {
           const p = Math.min(1, st.phaseT / combatMs);
           const ease = 1 - Math.pow(1 - p, 2);
@@ -1247,6 +1595,24 @@ function LegacyBattleScreen({
               fromMe,
               life: d / speed,
             });
+            // マズルフラッシュ代わりの小さな火花と、武器に応じた発射音
+            for (let i = 0; i < 3; i++) {
+              const a = Math.atan2(dy, dx) + (rand() - 0.5) * 0.6;
+              const sp = 120 + rand() * 160;
+              st.sparks.push({
+                x: s.x,
+                y: s.y,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp,
+                life: 0,
+                max: 140 + rand() * 120,
+                color: "#ffdf9a",
+              });
+            }
+            const weapon = fromMe ? battle.myBuild.weapon : battle.oppBuild.weapon;
+            if (weapon === "誘導ミサイル") sfx.missile();
+            else if (weapon === "長距離砲") sfx.data("railgun_shot");
+            else sfx.cannon();
           };
           if (st.myTimer <= 0 && st.myHp > 0 && st.oppHp > 0) {
             spawn(true);
@@ -1263,7 +1629,10 @@ function LegacyBattleScreen({
             st.oppHp = roundData.oppHp;
             const loserIsMe = roundData.winner === "opp";
             const loserIsOpp = roundData.winner === "me";
+            window.setTimeout(() => sfx.roundEnd(), 500);
             if (loserIsMe || loserIsOpp) {
+              sfx.explosion();
+              sfx.data("unit_offline");
               const p = unitPos(loserIsMe, now / 1000, st.round);
               for (let i = 0; i < 46; i++) {
                 const a = rand() * Math.PI * 2;
@@ -1304,6 +1673,7 @@ function LegacyBattleScreen({
         if (bl.life <= 0 && step > 0) {
           if (bl.fromMe) st.flashOpp = 1;
           else st.flashMe = 1;
+          sfx.hit();
           for (let i = 0; i < 4; i++) {
             const a = rand() * Math.PI * 2;
             const sp = 40 + rand() * 130;

@@ -1,0 +1,157 @@
+PILOT
+muse-mi
+3勝 6敗 1分
+RATING
+1475
+固定式Elo / 初期1500・K=32
+MACHINE STATUS
+標準フレーム / 中装甲（前面重視）/ 標準 / 中口径砲 / 標準
+コスト
+95/100
+重量
+65/100
+電力
+16/30
+[button: 装備カスタム] [button: リプレイ一覧（11）]
+FRAME フレーム
+[select: FRAME フレーム = 軽量フレーム | 標準フレーム* | 重量フレーム]
+耐久100 耐荷重100 補助枠2 コスト10
+ARMOR 装甲
+[select: ARMOR 装甲 = なし | 軽装甲 | 中装甲* | 重装甲]
+強度0.35 重量25 コスト25
+ARMOR DIST 装甲配分
+[select: ARMOR DIST 装甲配分 = 全周 | 前面重視* | 後部削減]
+前1.5 / 側1 / 後0.5
+ENGINE エンジン
+[select: ENGINE エンジン = 小型 | 標準* | 高出力 | 機動型]
+速度8 加速0.5 出力30 重量10 コスト10
+WEAPON 武器
+[select: WEAPON 武器 = 機関砲 | 近接速射砲 | 中口径砲* | 大口径砲 | 長距離砲 | 誘導ミサイル]
+火力2 射程600 間隔12 貫通0.1 電力10 コスト20
+SENSOR センサー
+[select: SENSOR センサー = 簡易 | 標準* | 高性能 | 広域 | 追尾特化 | 受動]
+索敵600 旋回60 電力6 重量5 コスト10
+GENERATOR ジェネレーター
+[select: GENERATOR ジェネレーター = 標準ジェネレーター | 大容量ジェネレーター | 高効率ジェネレーター | 急速回復ジェネレーター*]
+EN上限35 回復0.32/tick 発射コスト×1 重量10 コスト20
+AUX 補助装備
+[input checkbox: = on]
+ブースター
+一時加速×1.5
+重6 コ10 電4
+[input checkbox: = on]
+追加装甲板
+耐久+15
+重8 コ10 電0
+[input checkbox: = on]
+自己修復ユニット
+毎tick回復（上限20）
+重6 コ15 電3
+[input checkbox: = on]
+ジャマー
+相手の索敵範囲を減衰
+重5 コ12 電5
+[input checkbox: = on]
+冷却装置
+砲の熱の冷却速度×1.6（複数搭載で加算）
+重5 コ12 電4
+[input checkbox: = on]
+EMP装置
+300tickごとにパルス。範囲400以内の敵を45tick無力化（索敵・発射不可）
+重6 コ15 電6
+DERIVED STATS（エンジン換算）
+体力
+100
+EN上限
+35
+EN回復/tick
+0.32
+発射コスト倍率
+×1
+装甲強度
+0.35
+最高速度
+8
+加速
+0.5
+火力上限
+2
+射程
+600
+発射間隔
+12 tick
+貫通
+0.1
+索敵範囲
+600
+レーダー旋回
+60
+PILOT / ORDERS 戦闘AI（固定判断表への方針）
+TARGET DISTANCE 維持距離
+基準距離 base
+[input number: base = 240]
+下限 min
+[input number: min = 110]
+上限 max
+[input number: max = 480]
+エネルギー差調整
+[input number: energy_diff_adjust = 0.3]
+RETREAT 後退条件
+自エネルギー低下 %(以下)
+[input number: energy_below_pct = 20]
+エネルギー差 %(以下)
+[input number: energy_diff_below = -30]
+直近被弾 %(以上)
+[input number: recent_damage_above = 15]
+ヒステリシス %
+[input number: hysteresis_pct = 10]
+敵瀕死なら後退しない %
+[input number: enemy_near_death_pct = 10]
+MOVEMENT 移動スタイル
+有利なとき
+[select: 移動スタイル: 有利なとき = orbit（周回） | seesaw（前後動） | chase（追跡）* | wall（壁際）]
+壁際で不利なとき
+[select: 移動スタイル: 壁際で不利なとき = orbit（周回） | seesaw（前後動） | chase（追跡） | wall（壁際）*]
+互角で被弾中
+[select: 移動スタイル: 互角で被弾中 = orbit（周回）* | seesaw（前後動） | chase（追跡） | wall（壁際）]
+それ以外
+[select: 移動スタイル: それ以外 = orbit（周回）* | seesaw（前後動） | chase（追跡） | wall（壁際）]
+[input checkbox: = on]
+被弾・壁・衝突で周回方向を反転
+RADAR レーダー
+モード
+[select: レーダーモード = lock（敵に追随）* | spin（回転し続ける）]
+見失い→探索切替 tick
+[input number: spin_when_lost_turns = 5]
+FIRE 射撃方針
+近距離の火力
+[input number: power_close = 2]
+中距離の火力
+[input number: power_mid = 2]
+遠距離の火力
+[input number: power_far = 1.5]
+撃たない自エネルギー %
+[input number: hold_when_energy_below_pct = 10]
+[input checkbox: = on]
+予測射撃（敵の移動を先読み）
+AUX 補助装備
+ブースターの発動条件
+[select: ブースターの発動条件 = off（使わない） | chase（追跡時） | retreat（後退時） | both（追跡・後退の両方）*]
+EMP装置のパルス発動
+[select: EMP装置のパルス発動 = on（間隔ごとに自動発動）* | off（発動しない）]
+ブースターを積んでいない構成では発動しません。chase は敵を捕捉中で維持距離の上限より遠いとき、retreat は後退判断中に発動します。
+EMP装置を積んでいない構成では発動しません。on のとき300tickごとにパルスを放ち、範囲400以内の敵を45tick無力化します（索敵・発射不可）。
+火力は機体の firepower_max で頭打ち。rev は orders の版番号（現在 1）。
+PRESETS 構成プリセット
+対Claude・中距離押し
+標準フレーム / 中装甲（前面重視）/ 標準 / 大口径砲 / 標準
+- [button: 読み込む] [button: 削除]
+重装甲・中口径押し
+標準フレーム / 重装甲（前面重視）/ 標準 / 中口径砲 / 標準
+- [button: 読み込む] [button: 削除]
+対Claude・Phase4中装甲
+標準フレーム / 中装甲（前面重視）/ 標準 / 中口径砲 / 標準
+- [button: 読み込む] [button: 削除]
+[input text: プリセット名]
+[button: この構成を保存]
+[button: この構成で対戦（ホスト）] [button: この構成で対戦（ゲスト）]

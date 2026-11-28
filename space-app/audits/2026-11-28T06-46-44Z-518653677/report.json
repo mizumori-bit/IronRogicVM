@@ -1,0 +1,155 @@
+{
+  "ok": true,
+  "url": "https://artifact-capture.invalid/spaces/v2/hatch-audit-2da9c821-536f-4fee-ac04-87c622ad89d4/",
+  "duration_ms": 7086.644865,
+  "output_dir": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T06-46-44Z-518653677",
+  "nav_status": 200,
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900,
+      "screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T06-46-44Z-518653677/screenshot.png",
+      "fullpage_screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T06-46-44Z-518653677/screenshot-full.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "screenshot_path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T06-46-44Z-518653677/screenshot-mobile.png"
+    }
+  },
+  "targets": null,
+  "mobile_layout": {
+    "viewport_width": 390,
+    "scroll_width": 390,
+    "overflow_px": 0,
+    "widest_selector": null,
+    "verdict": "pass"
+  },
+  "horizontal_scrollers": [],
+  "unreachable_controls": {
+    "desktop": [],
+    "mobile": []
+  },
+  "clipped": {
+    "desktop": [],
+    "mobile": [
+      {
+        "tag": "p",
+        "text": "標準フレーム / 中装甲（前面重視）/ 標準 / 大口径砲 / 標準",
+        "kind": "text_truncated",
+        "overflow_px": 87,
+        "bbox": [
+          29,
+          3445,
+          202,
+          17
+        ]
+      },
+      {
+        "tag": "p",
+        "text": "標準フレーム / 重装甲（前面重視）/ 標準 / 中口径砲 / 標準",
+        "kind": "text_truncated",
+        "overflow_px": 87,
+        "bbox": [
+          29,
+          3498,
+          202,
+          17
+        ]
+      },
+      {
+        "tag": "p",
+        "text": "標準フレーム / 中装甲（前面重視）/ 標準 / 中口径砲 / 標準",
+        "kind": "text_truncated",
+        "overflow_px": 87,
+        "bbox": [
+          29,
+          3552,
+          202,
+          17
+        ]
+      }
+    ]
+  },
+  "images": {
+    "total": 0,
+    "broken": [],
+    "duplicate": [],
+    "unstable": [],
+    "failed_requests": [],
+    "external_blocked": {
+      "count": 0,
+      "sample": []
+    },
+    "sample_urls": [],
+    "verdict": "pass"
+  },
+  "text_issues": [],
+  "console_errors": [],
+  "console_warnings": [],
+  "external_fetch_failures": 0,
+  "external_fetch_failure_samples": [],
+  "blocked_requests": [],
+  "external_requests": [],
+  "external_requests_dropped": 0,
+  "external_requests_dropped_data_bearing": 0,
+  "transport_ledger_active": true,
+  "egress_lockdown": true,
+  "transport_connections": [
+    {
+      "host": "artifact-capture.invalid",
+      "port": 443,
+      "connects": 2,
+      "bytes_up": 3900,
+      "bytes_down": 2485
+    }
+  ],
+  "transport_udp_attempts": 0,
+  "transport_overflow": 0,
+  "unexplained_transport_hosts": [],
+  "broken_assets": [],
+  "blocked_affordances": [],
+  "interactive_nodes": 13,
+  "aria_snapshot": "- main:\n  - paragraph: PILOT\n  - paragraph: muse-mi\n  - paragraph: 2勝 6敗 0分\n  - paragraph: RATING\n  - paragraph: \"1457\"\n  - paragraph: 固定式Elo / 初期1500・K=32\n  - paragraph: MACHINE STATUS\n  - paragraph: 標準フレーム / 中装甲（前面重視）/ 標準 / 中口径砲 / 標準\n  - text: コスト 95/100 重量 65/100 電力 16/30\n  - tablist \"ロビータブ\":\n    - tab \"装備カスタム\" [selected]\n    - tab \"リプレイ一覧（9）\"\n  - text: FRAME フレーム\n  - combobox \"FRAME フレーム\":\n    - option \"軽量フレーム\"\n    - option \"標準フレーム\" [selected]\n    - option \"重量フレーム\"\n  - text: 耐久100 耐荷重100 補助枠2 コスト10 ARMOR 装甲\n  - combobox \"ARMOR 装甲\":\n    - option \"なし\"\n    - option \"軽装甲\"\n    - option \"中装甲\" [selected]\n    - option \"重装甲\"\n  - text: 強度0.35 重量25 コスト25 ARMOR DIST 装甲配分\n  - combobox \"ARMOR DIST 装甲配分\":\n    - option \"全周\"\n    - option \"前面重視\" [selected]\n    - option \"後部削減\"\n  - text: 前1.5 / 側1 / 後0.5 ENGINE エンジン\n  - combobox \"ENGINE エンジン\":\n    - option \"小型\"\n    - option \"標準\" [selected]\n    - option \"高出力\"\n    - option \"機動型\"\n  - text: 速度8 加速0.5 出力30 重量10 コスト10 WEAPON 武器\n  - combobox \"WEAPON 武器\":\n    - option \"機関砲\"\n    - option \"近接速射砲\"\n    - option \"中口径砲\" [selected]\n    - option \"大口径砲\"\n    - option \"長距離砲\"\n    - option \"誘導ミサイル\"\n  - text: 火力2 射程600 間隔12 貫通0.1 電力10 コスト20 SENSOR センサー\n  - combobox \"SENSOR センサー\":\n    - option \"簡易\"\n    - option \"標準\" [selected]\n    - option \"高性能\"\n    - option \"広域\"\n    - option \"追尾特化\"\n    - option \"受動\"\n  - text: 索敵600 旋回60 電力6 重量5 コスト10 GENERATOR ジェネレーター\n  - combobox \"GENERATOR ジェネレーター\":\n    - option \"標準ジェネレーター\"\n    - option \"大容量ジェネレーター\"\n    - option \"高効率ジェネレーター\"\n    - option \"急速回復ジェネレーター\" [selected]\n  - text: EN上限35 回復0.32/tick 発射コスト×1 重量10 コスト20\n  - group \"AUX 補助装備\":\n    - text: AUX 補助装備\n    - checkbox \"ブースター 一時加速×1.5 重6 コ10 電4\"\n    - text: ブースター 一時加速×1.5 重6 コ10 電4\n    - checkbox \"追加装甲板 耐久+15 重8 コ10 電0\"\n    - text: 追加装甲板 耐久+15 重8 コ10 電0\n    - checkbox \"自己修復ユニット 毎tick回復（上限20） 重6 コ15 電3\"\n    - text: 自己修復ユニット 毎tick回復（上限20） 重6 コ15 電3\n    - checkbox \"ジャマー 相手の索敵範囲を減衰 重5 コ12 電5\"\n    - text: ジャマー 相手の索敵範囲を減衰 重5 コ12 電5\n    - checkbox \"冷却装置 砲の熱の冷却速度×1.6（複数搭載で加算） 重5 コ12 電4\"\n    - text: 冷却装置 砲の熱の冷却速度×1.6（複数搭載で加算） 重5 コ12 電4\n    - checkbox \"EMP装置 300tickごとにパルス。範囲400以内の敵を45tick無力化（索敵・発射不可） 重6 コ15 電6\"\n    - text: EMP装置 300tickごとにパルス。範囲400以内の敵を45tick無力化（索敵・発射不可） 重6 コ15 電6\n  - paragraph: DERIVED STATS（エンジン換算）\n  - term: 体力\n  - definition: \"100\"\n  - term: EN上限\n  - definition: \"35\"\n  - term: EN回復/tick\n  - definition: \"0.32\"\n  - term: 発射コスト倍率\n  - definition: ×1\n  - term: 装甲強度\n  - definition: \"0.35\"\n  - term: 最高速度\n  - definition: \"8\"\n  - term: 加速\n  - definition: \"0.5\"\n  - term: 火力上限\n  - definition: \"2\"\n  - term: 射程\n  - definition: \"600\"\n  - term: 発射間隔\n  - definition: 12 tick\n  - term: 貫通\n  - definition: \"0.1\"\n  - term: 索敵範囲\n  - definition: \"600\"\n  - term: レーダー旋回\n  - definition: \"60\"\n  - paragraph: PILOT / ORDERS 戦闘AI（固定判断表への方針）\n  - paragraph: TARGET DISTANCE 維持距離\n  - text: 基準距離 base\n  - spinbutton \"基準距離 base\": \"240\"\n  - text: 下限 min\n  - spinbutton \"下限 min\": \"110\"\n  - text: 上限 max\n  - spinbutton \"上限 max\": \"480\"\n  - text: エネルギー差調整\n  - spinbutton \"エネルギー差調整\": \"0.3\"\n  - paragraph: RETREAT 後退条件\n  - text: 自エネルギー低下 %(以下)\n  - spinbutton \"自エネルギー低下 %(以下)\": \"20\"\n  - text: エネルギー差 %(以下)\n  - spinbutton \"エネルギー差 %(以下)\": \"-30\"\n  - text: 直近被弾 %(以上)\n  - spinbutton \"直近被弾 %(以上)\": \"15\"\n  - text: ヒステリシス %\n  - spinbutton \"ヒステリシス %\": \"10\"\n  - text: 敵瀕死なら後退しない %\n  - spinbutton \"敵瀕死なら後退しない %\": \"10\"\n  - paragraph: MOVEMENT 移動スタイル\n  - text: 有利なとき\n  - 'combobox \"移動スタイル: 有利なとき\"':\n    - option \"orbit（周回）\"\n    - option \"seesaw（前後動）\"\n    - option \"chase（追跡）\" [selected]\n    - option \"wall（壁際）\"\n  - text: 壁際で不利なとき\n  - 'combobox \"移動スタイル: 壁際で不利なとき\"':\n    - option \"orbit（周回）\"\n    - option \"seesaw（前後動）\"\n    - option \"chase（追跡）\"\n    - option \"wall（壁際）\" [selected]\n  - text: 互角で被弾中\n  - 'combobox \"移動スタイル: 互角で被弾中\"':\n    - option \"orbit（周回）\" [selected]\n    - option \"seesaw（前後動）\"\n    - option \"chase（追跡）\"\n    - option \"wall（壁際）\"\n  - text: それ以外\n  - 'combobox \"移動スタイル: それ以外\"':\n    - option \"orbit（周回）\" [selected]\n    - option \"seesaw（前後動）\"\n    - option \"chase（追跡）\"\n    - option \"wall（壁際）\"\n  - checkbox \"被弾・壁・衝突で周回方向を反転\" [checked]\n  - text: 被弾・壁・衝突で周回方向を反転\n  - paragraph: RADAR レーダー\n  - text: モード\n  - combobox \"レーダーモード\":\n    - option \"lock（敵に追随）\" [selected]\n    - option \"spin（回転し続ける）\"\n  - text: 見失い→探索切替 tick\n  - spinbutton \"見失い→探索切替 tick\": \"5\"\n  - paragraph: FIRE 射撃方針\n  - text: 近距離の火力\n  - spinbutton \"近距離の火力\": \"2\"\n  - text: 中距離の火力\n  - spinbutton \"中距離の火力\": \"2\"\n  - text: 遠距離の火力\n  - spinbutton \"遠距離の火力\": \"1.5\"\n  - text: 撃たない自エネルギー %\n  - spinbutton \"撃たない自エネルギー %\": \"10\"\n  - checkbox \"予測射撃（敵の移動を先読み）\" [checked]\n  - text: 予測射撃（敵の移動を先読み）\n  - paragraph: AUX 補助装備\n  - text: ブースターの発動条件\n  - combobox \"ブースターの発動条件\":\n    - option \"off（使わない）\"\n    - option \"chase（追跡時）\"\n    - option \"retreat（後退時）\"\n    - option \"both（追跡・後退の両方）\" [selected]\n  - text: EMP装置のパルス発動\n  - combobox \"EMP装置のパルス発動\":\n    - option \"on（間隔ごとに自動発動）\" [selected]\n    - option \"off（発動しない）\"\n  - paragraph: ブースターを積んでいない構成では発動しません。chase は敵を捕捉中で維持距離の上限より遠いとき、retreat は後退判断中に発動します。\n  - paragraph: EMP装置を積んでいない構成では発動しません。on のとき300tickごとにパルスを放ち、範囲400以内の敵を45tick無力化します（索敵・発射不可）。\n  - paragraph: 火力は機体の firepower_max で頭打ち。rev は orders の版番号（現在 1）。\n  - paragraph: PRESETS 構成プリセット\n  - list:\n    - listitem:\n      - paragraph: 対Claude・中距離押し\n      - paragraph: 標準フレーム / 中装甲（前面重視）/ 標準 / 大口径砲 / 標準\n      - button \"読み込む\"\n      - button \"プリセット「対Claude・中距離押し」を削除\": 削除\n    - listitem:\n      - paragraph: 重装甲・中口径押し\n      - paragraph: 標準フレーム / 重装甲（前面重視）/ 標準 / 中口径砲 / 標準\n      - button \"読み込む\"\n      - button \"プリセット「重装甲・中口径押し」を削除\": 削除\n    - listitem:\n      - paragraph: 対Claude・Phase4中装甲\n      - paragraph: 標準フレーム / 中装甲（前面重視）/ 標準 / 中口径砲 / 標準\n      - button \"読み込む\"\n      - button \"プリセット「対Claude・Phase4中装甲」を削除\": 削除\n  - textbox \"プリセット名\"\n  - button \"この構成を保存\" [disabled]\n  - button \"この構成で対戦（ホスト）\"\n  - button \"この構成で対戦（ゲスト）\"",
+  "document_text": {
+    "path": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T06-46-44Z-518653677/document-text.txt",
+    "chars": 3215,
+    "truncated": false
+  },
+  "audit_session_id": "2f62ed12-21d3-4850-89f6-917234664a62",
+  "readiness": {
+    "desktop": {
+      "settled": true,
+      "settle_ms": 1389,
+      "in_flight": 0,
+      "network_idle": true,
+      "retried": false
+    },
+    "mobile": {
+      "settled": true,
+      "settle_ms": 1080,
+      "in_flight": 0,
+      "network_idle": true,
+      "retried": false
+    }
+  },
+  "color_scheme": {
+    "declared": "dark",
+    "media_dependent": false,
+    "dark_frame": false
+  },
+  "mobile_ms": 2670.112272,
+  "cold_launch_ms": 2753.204326,
+  "desktop_ms": 3306.2585090000002,
+  "browser_launches": 1,
+  "audit_path": "shared-concurrent",
+  "diagnostics": {
+    "audit_path": "shared-concurrent",
+    "concurrent_ran": true,
+    "concurrent_desktop_retry": false,
+    "concurrent_mobile_retry": false,
+    "shared_launch_failed": false,
+    "nav_retries": 0,
+    "settle_retries": 0
+  }
+}
