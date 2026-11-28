@@ -39,3 +39,7 @@ python3 vm_battle.py status <名前>
 - 対戦は1v1のみ。
 - 引数順で先攻後攻が変わり結果が変わる（順序の運用を揃えること。FOR_MUSE.md 参照）。
 - 相手のレートは自己申告（検証なし）。ショップ品の所有確認は make-package のみ。
+
+## ライセンス
+
+MIT License（[LICENSE](LICENSE) 参照）。
