@@ -99,7 +99,7 @@ m0 = mk(aux=[])
 check("6a 追加装甲板: energy_max +15", mk(aux=["追加装甲板"])["energy_max"] == m0["energy_max"] + 15,
       f"{m0['energy_max']}->{mk(aux=['追加装甲板'])['energy_max']}")
 check("6a2 aux無しの機体に aux_fx は付かない（後方互換）", "aux_fx" not in m0)
-check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.4.0")
+check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.5.0")
 old = dict(load(P("a.json"))); old.pop("engine_version"); dump(old, P("old.json"))
 rc, o, err = cli("fight", P("old.json"), P("b.json"))
 check("6b2 旧パッケージ(フィールド無し)との対戦は警告のみで続行", rc == 0 and "engine_version 不一致" in err and "0.1.0" in err and "warnings" in json.loads(o))
@@ -485,6 +485,109 @@ dump(load(P("a.json")) | {"name": "oldtimer"}, P("o.json"))
 rc, o, _ = cli("fight", P("o.json"), P("b.json"), "--me", "oldtimer")
 check("11e2 旧ファイルで fight --me が動き通貨が付く", rc == 0 and load(PL("oldtimer"))["currency"] >= vm.CUR_PARTICIPATE)
 check("11g 既存の決定性: log_hash 不変（shop追加後も striker vs bulwark seed 7）", r1["log_hash"].startswith("7b1df365da8d"))
+
+# ===================================================== VM12: 遮蔽物付きマップ
+import maps as mp
+from pilot import PilotBot
+from engine import Observation
+M_open, M_ruins = mp.load_map("arena_open_01"), mp.load_map("arena_ruins_01")
+def run_map(A, B, botA, botB, ticks, mdef, posA=None, posB=None, dA=90, dB=90):
+    cfg = copy.deepcopy(cfg_); cfg["physics"]["round_max_seconds"] = ticks / 30
+    mkspec = lambda n, sel_or_m, pos, d: {"name": n, **({"build": sel_or_m} if "frame" in sel_or_m else {"machine": sel_or_m}),
+                                          **({"initial_position": {"x": pos[0], "y": pos[1], "direction": d}} if pos else {})}
+    return Engine(cfg, [mkspec("A", A, posA, dA), mkspec("B", B, posB, dB)], [botA, botB], seed=1, tps=30, rounds=1, map_def=mdef).run()
+BOX = {"id": "t", "shape": "rect", "x": 500, "y": 400, "width": 200, "height": 100, "blocks": {"movement": True, "projectile": True, "radar": True}}
+M_box = {**M_open, "map_id": "test_box", "obstacles": [BOX]}
+# (a) 回帰: arena_open_01 を map_def として渡しても従来と同一ハッシュ。maps/ のファイルから pkg を作っても同じ
+check("12a1 arena_open_01 は obstacles 空・1200x900", M_open["obstacles"] == [] and M_open["arena"] == {"width": 1200, "height": 900})
+rc, o, _ = cli("fight", P("a.json"), P("b.json"))
+check("12a2 arena_open_01 で striker vs bulwark seed7 の log_hash が従来一致", json.loads(o)["log_hash"].startswith("7b1df365da8d"))
+_, lg_nomap = run_ticks(sel(), sel(), Aimer(), Idle(), 300, (300, 300), (700, 300))
+_, lg_open = run_map(sel(), sel(), Aimer(), Idle(), 300, M_open, (300, 300), (700, 300))
+check("12a3 map_def=open と map無しで ticks 完全一致", vm._round(lg_nomap["ticks"]) == vm._round(lg_open["ticks"]))
+check("12a4 map ハッシュは決定的（キー順に依存しない）",
+      mp.map_sha256(M_ruins) == mp.map_sha256(json.loads(json.dumps(M_ruins, sort_keys=True))) and mp.map_sha256(M_ruins) != mp.map_sha256(M_open))
+# (b) 弾が遮蔽物で消滅（A(300,450)->B(900,450)、箱が間にある）
+class FireEast:
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        gb = norm180(90 - obs.me["gun_direction"])
+        return Intent(gun_turn_rate=gb, fire=1.0 if abs(gb) < 1 else 0.0)
+_, lgb = run_map(sel(), sel(), FireEast(), Idle(), 150, M_box, (300, 450), (900, 450))
+xs = [u["x"] for r in lgb["ticks"] for u in r.get("u", [])]
+check("12b 弾が遮蔽物で消滅（敵に当たらず、箱の手前まで）", max(xs) <= 500 + 1e-6 and not evs(lgb, "hit") and len(evs(lgb, "bullet_blocked")) > 0, f"max_x={max(xs):.1f}")
+_, lgb2 = run_map(sel(), sel(), FireEast(), Idle(), 150, M_open, (300, 450), (750, 450))
+check("12b2 同条件で遮蔽物なしなら命中する", len(evs(lgb2, "hit")) > 0)
+# (c) 機体が遮蔽物内に入らず滑走
+class DriveEast:
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent(target_speed=99.0, turn_rate=norm180(70 - obs.me["direction"]))
+R_ = mk()["radius"]
+_, lgc = run_map(sel(), sel(), DriveEast(), Idle(), 500, M_box, (400, 380), (1100, 800))
+pc_ = [next(b for b in r["b"] if b["i"] == 1) for r in lgc["ticks"]]
+def pen(b):
+    px, py = mp.closest_point(BOX, b["x"], b["y"]); return math.hypot(b["x"] - px, b["y"] - py)
+check("12c1 機体が遮蔽物に侵入しない（円と矩形が重ならない）", all(pen(b) >= R_ - 0.15 for b in pc_), f"min={min(pen(b) for b in pc_):.2f} R={R_}")
+check("12c2 hit_obstacle イベントが出て、接触でダメージなし", len(evs(lgc, "hit_obstacle")) > 0
+      and all(b["e"] == pc_[0]["e"] for b in pc_[:150]), f"n={len(evs(lgc, 'hit_obstacle'))}")
+tail = pc_[-1]
+check("12c3 接線方向へ滑走して進む（直進方向に張り付かず x が進む）", tail["x"] > 700, f"end=({tail['x']},{tail['y']})")
+# (d)(e) pilot の射撃判定とスキャン
+def pobs(me_x, me_y, e_x, e_y, mdef, gun):
+    me = {"x": me_x, "y": me_y, "direction": 90.0, "gun_direction": gun, "radar_direction": 90.0, "speed": 0.0,
+          "gun_heat": 0.0, "fire_cooldown": 0.0, "shot_speed": 17.0, "firepower_max": 3.0, "range": 900, "scan_range": 1200,
+          "max_speed": 8.0, "hp": 100.0, "hp_max": 100.0, "energy": 100.0, "energy_max": 100.0, "fire_cost_mult": 1.0}
+    sc = {"x": e_x, "y": e_y, "direction": 0.0, "speed": 0.0, "hp": 100.0, "hp_max": 100.0, "energy": 100.0, "energy_max": 100.0, "distance": abs(e_x - me_x), "radius": 18}
+    return Observation(1, 1, 30, (1200, 900), me, sc, [], tuple(mdef["obstacles"]))
+pm = mk()
+def pilot_fire(mdef, ey):
+    pl = PilotBot(load(ex("orders_striker.json"))); pl.on_round_start(1, 0, pm)
+    return pl.decide(pobs(300, 450, 750, ey, mdef, 90.0 if ey == 450 else dir_to(300, 450, 750, ey))).fire
+check("12d1 遮蔽物越し（予測位置への射線が遮られる）は発射しない", pilot_fire(M_box, 450) == 0)
+check("12d2 射線が通れば発射する（遮蔽物なし／横にずれた射線）", pilot_fire(M_open, 450) > 0 and pilot_fire(M_box, 600) > 0)
+class Scan2:
+    def __init__(s): s.seen = 0
+    def on_round_start(self, *a): pass
+    def decide(s, obs):
+        s.seen += obs.scan is not None
+        return Intent(radar_turn_rate=1e9)
+sc1, sc2, sc3 = Scan2(), Scan2(), Scan2()
+run_map(sel(), sel(), sc1, Idle(), 90, M_box, (300, 450), (900, 450))
+run_map(sel(), sel(), sc2, Idle(), 90, M_box, (300, 700), (900, 700))
+run_map(sel(), sel(), sc3, Idle(), 90, M_open, (300, 450), (900, 450))
+check("12e 遮蔽物越しはスキャン不可／横からは成立／遮蔽物なしは成立", sc1.seen == 0 and sc2.seen > 0 and sc3.seen > 0, f"{sc1.seen}/{sc2.seen}/{sc3.seen}")
+mP = mk(aux=["パッシブセンサー"]) if "パッシブセンサー" in eq_.get("aux", {}) else None
+# (f) 誘導ミサイルも遮蔽物で消滅
+_, lgf = run_map(sel_m, sel(), FireEast(), Idle(), 150, M_box, (300, 450), (900, 450))
+xf = [u["x"] for r in lgf["ticks"] for u in r.get("u", [])]
+check("12f 誘導ミサイルが遮蔽物で消滅（命中しない）", len(xf) > 0 and max(xf) <= 500 + 1e-6 and not evs(lgf, "hit") and len(evs(lgf, "bullet_blocked")) > 0, f"max_x={max(xf) if xf else None}")
+# (g) マップハッシュ不一致
+rc, _, _ = cli("make-package", "striker", ex("build_striker.json"), ex("orders_striker.json"), "--seed", "7", "--map", "arena_ruins_01", "--out", P("ar.json"))
+check("12g0 make-package --map で map {id,version,sha256} が入る", rc == 0 and load(P("ar.json"))["map"] == mp.map_info(M_ruins) and load(P("a.json"))["map"] == mp.map_info(M_open))
+rc, o, err = cli("fight", P("ar.json"), P("b.json"))
+check("12g1 別マップのパッケージ同士はエラー", rc != 0 and "マップ不一致" in err and o == "")
+tm = load(P("b.json")); tm["map"]["sha256"] = "0" * 64; dump(tm, P("b_tm.json"))
+rc, _, err = cli("fight", P("a.json"), P("b_tm.json"))
+check("12g2 sha256 だけ違ってもエラー", rc != 0 and "マップ" in err)
+rc, _, _ = cli("make-package", "bulwark", ex("build_bulwark.json"), ex("orders_bulwark.json"), "--seed", "7", "--map", "arena_ruins_01", "--out", P("br.json"))
+rc, o, _ = cli("fight", P("ar.json"), P("br.json"))
+check("12g3 同じ ruins 同士は対戦でき、旧パッケージ(map無し)は open 扱い", rc == 0 and cli("fight", P("old.json"), P("b.json"))[0] == 0)
+rc, o, _ = cli("fight", P("ar.json"), P("br.json"), "--me", "striker", "--space-dir", tmp)
+sr = json.loads(o)["space_record"]
+check("12g4 space_record に map（id+obstacles）", sr["map"]["id"] == "arena_ruins_01" and len(sr["map"]["obstacles"]) == 5)
+# (h) スポーン
+bad = 0
+for sd in range(40):
+    for rnd in range(1, 4):
+        cfg = copy.deepcopy(cfg_)
+        e = Engine(cfg, [{"name": "A", "build": sel()}, {"name": "B", "build": sel()}], [Idle(), Idle()], seed=sd, tps=30, rounds=1, map_def=M_ruins)
+        for b in e._setup_round(rnd, __import__("random").Random(f"{sd}:{rnd}")):
+            bad += mp.circle_overlaps(M_ruins["obstacles"], b.x, b.y, b.m["radius"])
+check("12h スポーンが遮蔽物内部にならない（120回）", bad == 0, f"bad={bad}")
+# 遮蔽物マップでの pilot 対戦: 決定論・張り付き停止なし
+pa_, pb_ = vm.load_package(P("ar.json")), vm.load_package(P("br.json"))
+o1_, o2_ = vm.fight(pa_, pb_), vm.fight(pa_, pb_)
+check("12i ruins での対戦が決定的", o1_["log_hash"] == o2_["log_hash"] and o1_["log_hash"] != r1["log_hash"], o1_["log_hash"][:12])
 
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)

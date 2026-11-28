@@ -15,6 +15,7 @@ import os
 from collections import Counter
 
 from bots import RefAIBot, WALL_MARGIN  # noqa: F401  (補助関数 _steer/_orbit/_wall/_predict を流用)
+import maps as mp
 from engine import Intent, dir_to, norm180
 from orders import normalize_orders
 
@@ -87,12 +88,49 @@ class PilotBot(RefAIBot):
         d = clamp(d, td["min"], td["max"])
         return min(d, pc["range_fraction"] * me["range"], pc["scan_fraction"] * me["scan_range"])
 
+    # ------------------------------------------------------ 遮蔽物の基本回避
+    def _avoid_obstacles(self, it, me, obstacles):
+        """遮蔽物に近づきすぎたら離れる。向かっている方向が遮蔽物側なら、接線方向（進行方向に近い側）
+        へ外向き成分を足して滑らせる（張り付いて止まるのを防ぐ最低限。経路探索はしない）。"""
+        pc, R = self.pc, self.R
+        reach = R + pc["obstacle_margin"]
+        # 現在の操舵目標（_steer は turn_rate=相対角で書く）
+        want = math.radians(me["direction"] + it.turn_rate)
+        wx, wy = math.sin(want), math.cos(want)
+        vx = vy = 0.0
+        for o in obstacles:
+            if not o["blocks"].get("movement"):
+                continue
+            px, py = mp.closest_point(o, me["x"], me["y"])
+            dx, dy = me["x"] - px, me["y"] - py
+            d = math.hypot(dx, dy)
+            if d >= reach:
+                continue
+            if d < 1e-9:       # 内部（通常は起きない）: 矩形中心から外へ
+                dx, dy = me["x"] - (o["x"] + o["width"] / 2), me["y"] - (o["y"] + o["height"] / 2)
+                d = math.hypot(dx, dy) or 1.0
+            nx, ny = dx / d, dy / d
+            closeness = 1.0 - max(d - R, 0.0) / pc["obstacle_margin"]      # 0（縁）〜1（接触）
+            dot = wx * nx + wy * ny
+            if dot < 0.0:      # 遮蔽物へ向かっている: 法線成分を消して接線へ
+                tx, ty = wx - dot * nx, wy - dot * ny
+                tl = math.hypot(tx, ty)
+                if tl < 1e-6:  # 真正面: 固定の側（時計回り）へ
+                    tx, ty, tl = ny, -nx, 1.0
+                vx += tx / tl + nx * pc["obstacle_outward_weight"] * closeness
+                vy += ty / tl + ny * pc["obstacle_outward_weight"] * closeness
+            else:              # 離れる向き: 邪魔しない
+                continue
+        if vx or vy:
+            self._steer(it, me, math.degrees(math.atan2(vx, vy)), it.target_speed or None)
+
     # --------------------------------------------------------------- 本体
     def decide(self, obs):
         me, k = obs.me, obs.tps / 30.0
         pc, od = self.pc, self.orders
         self.W, self.H = obs.arena
         tick = obs.tick
+        obst = obs.obstacles
         it = Intent()
         self._note_events(obs)
         for ev in obs.events:
@@ -100,7 +138,7 @@ class PilotBot(RefAIBot):
                 self.damage_events.append((tick, ev["damage"]))
                 if od["movement"]["orbit_flip_on_hit"]:
                     self.orbit_dir *= -1
-            elif ev["type"] in ("hit_wall", "hit_bot") and od["movement"]["orbit_flip_on_hit"]:
+            elif ev["type"] in ("hit_wall", "hit_bot", "hit_obstacle") and od["movement"]["orbit_flip_on_hit"]:
                 self.orbit_dir *= -1
         if obs.scan:
             s = obs.scan
@@ -119,6 +157,8 @@ class PilotBot(RefAIBot):
             it.turn_rate = pc["search_turn_rate"]
             it.target_speed = pc["search_speed"]
             self._avoid_walls(it, me)
+            if obst:
+                self._avoid_obstacles(it, me, obst)
             return it
 
         ex, ey = e["x"], e["y"]
@@ -169,6 +209,8 @@ class PilotBot(RefAIBot):
                 self._avoid_walls(it, me)
         if retreating:
             self._avoid_walls(it, me)
+        if obst:
+            self._avoid_obstacles(it, me, obst)
 
         # ---- 補助: EMP（装備・間隔・射程の判定はエンジン側。ここは on/off だけ伝える）
         it.emp = od["aux"]["emp"] == "on"
@@ -192,7 +234,8 @@ class PilotBot(RefAIBot):
         it.gun_turn_rate = gb
         tol = math.degrees(math.atan2(max(e.get("radius", self.R), 1.0), max(dist, 1.0))) + 1.0
         if (en_pct >= f["hold_when_energy_below_pct"] and abs(gb) <= tol and me["gun_heat"] <= 0
-                and me["fire_cooldown"] <= 0 and dist <= me["range"] and me["energy"] > 1.0):
+                and me["fire_cooldown"] <= 0 and dist <= me["range"] and me["energy"] > 1.0
+                and (not obst or mp.has_line_of_sight(obst, me["x"], me["y"], px, py, "projectile"))):
             want = (f["power_close"] if dist < pc["close_max_distance"]
                     else f["power_mid"] if dist < pc["mid_max_distance"] else f["power_far"])
             power = min(want, me["firepower_max"], me["energy"] / me["fire_cost_mult"] - 0.1)   # コスト=威力×倍率

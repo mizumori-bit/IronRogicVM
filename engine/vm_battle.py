@@ -20,11 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from build import build_machine, load_equipment  # noqa: E402
 from engine import load_config  # noqa: E402
+import maps as mp  # noqa: E402
 from orders import validate_orders  # noqa: E402
 from run_battle import run_match  # noqa: E402
 
 FORMAT = "ironrogic-vm-package-v1"
-ENGINE_VERSION = "0.4.0"       # 0.4.0: 誘導ミサイル・EMP装置。0.3.0: HP/EN分離・ジェネレーター・冷却装置。0.2.0: 補助装備効果（aux）。フィールド無しの旧パッケージは OLD_ENGINE_VERSION 扱い
+ENGINE_VERSION = "0.5.0"       # 0.5.0: 遮蔽物付きマップ（maps/）。0.4.0: 誘導ミサイル・EMP装置。0.3.0: HP/EN分離・ジェネレーター・冷却装置。0.2.0: 補助装備効果（aux）。フィールド無しの旧パッケージは OLD_ENGINE_VERSION 扱い
 OLD_ENGINE_VERSION = "0.1.0"
 INIT_RATING = 1500.0
 K = 32.0
@@ -159,15 +160,20 @@ def log_hash(log):
 
 
 # ---------------------------------------------------------------- パッケージ
-def make_package(name, build, orders, seed=1, rating=None):
+def make_package(name, build, orders, seed=1, rating=None, map_id=mp.DEFAULT_MAP_ID):
     check_name(name)
+    try:
+        minfo = mp.map_info(mp.load_map(map_id))
+    except mp.MapError as e:
+        raise VMError(str(e))
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise VMError("seed は整数")
     if not (isinstance(build, dict) and build.get("generator")):
         raise VMError("新規パッケージは generator の明示指定が必須（旧パッケージの無償互換は fight 時のみ）")
     return {"format": FORMAT, "engine_version": ENGINE_VERSION, "name": name, "build": validate_build(build, owner=name),
             "orders": validate_orders_or_die(orders),
-            "rating": float(load_player(name)["rating"] if rating is None else rating), "seed": seed}
+            "rating": float(load_player(name)["rating"] if rating is None else rating), "seed": seed,
+            "map": minfo}
 
 
 def load_package(path):
@@ -181,6 +187,10 @@ def load_package(path):
         raise VMError(f"{path}: rating が数値でない")
     if p.get("engine_version") is not None and not isinstance(p["engine_version"], str):
         raise VMError(f"{path}: engine_version が文字列でない")
+    if p.get("map") is not None:
+        mi = p["map"]
+        if not (isinstance(mi, dict) and isinstance(mi.get("id"), str) and isinstance(mi.get("sha256"), str)):
+            raise VMError(f"{path}: map は {{id, version, sha256}} が必要")
     p["build"] = validate_build(p.get("build"))      # fight 時にも再検証
     p["orders"] = validate_orders_or_die(p.get("orders"))
     return p
@@ -190,6 +200,13 @@ def spec_of(pkg):
     h = hashlib.sha256(pkg["name"].encode()).digest()
     return {"name": pkg["name"], "color": [80 + h[0] % 150, 80 + h[1] % 150, 80 + h[2] % 150],
             "build": pkg["build"], "orders": pkg["orders"], "ai": {"type": "pilot"}}
+
+
+def package_map(pkg):
+    """パッケージのマップ情報。map フィールド無しの旧パッケージは arena_open_01 扱い。"""
+    if pkg.get("map") is not None:
+        return pkg["map"]
+    return mp.map_info(mp.load_map(mp.DEFAULT_MAP_ID))
 
 
 def fight(pa, pb, rounds=3, tps=30, me=None, space_dir=None):
@@ -204,6 +221,15 @@ def fight(pa, pb, rounds=3, tps=30, me=None, space_dir=None):
         raise VMError(f"tps は {gc['allowed_tps']} のいずれか")
     if me is not None and me not in (pa["name"], pb["name"]):
         raise VMError(f"--me {me!r} はどちらのパッケージ名とも一致しない")
+    ma, mb = package_map(pa), package_map(pb)
+    if ma["sha256"] != mb["sha256"] or ma["id"] != mb["id"]:
+        raise VMError(f"マップ不一致: {pa['name']}={ma['id']}({ma['sha256'][:12]}) / {pb['name']}={mb['id']}({mb['sha256'][:12]})")
+    try:
+        map_def = mp.load_map(ma["id"])
+    except mp.MapError as e:
+        raise VMError(str(e))
+    if mp.map_sha256(map_def) != ma["sha256"]:
+        raise VMError(f"マップ {ma['id']} の定義が変わっている（パッケージ {ma['sha256'][:12]} / 現在 {mp.map_sha256(map_def)[:12]}）")
     va, vb = pa.get("engine_version", OLD_ENGINE_VERSION), pb.get("engine_version", OLD_ENGINE_VERSION)
     warnings = []
     if va != vb:
@@ -212,7 +238,7 @@ def fight(pa, pb, rounds=3, tps=30, me=None, space_dir=None):
         print(f"warning: {w}", file=sys.stderr)
     seed = pa["seed"]
     result, log = run_match(spec_of(pa), spec_of(pb), rounds, tps, seed, load_config(),
-                            f"{pa['name']}-vs-{pb['name']}-s{seed}")
+                            f"{pa['name']}-vs-{pb['name']}-s{seed}", map_def=map_def)
     w = result["winner"]
     sa, sb = (1.0, 0.0) if w == 1 else (0.0, 1.0) if w == 2 else (0.5, 0.5)
     # レートは各パッケージ記載値を使う。--me 側のみ players/<me>.json があればそれが正本
@@ -257,6 +283,7 @@ def fight(pa, pb, rounds=3, tps=30, me=None, space_dir=None):
             "seed": seed,
             "logHash": out["log_hash"],
             "myId": mi + 1,
+            "map": {**ma, "obstacles": map_def.get("obstacles", [])},
             "rounds": [{"winner": "me" if rd["winner"] == mi + 1 else "opp" if rd["winner"] else "draw",
                         "myScore": rd["scores"][mi], "oppScore": rd["scores"][1 - mi],
                         "myHp": rd["hp"][mi], "oppHp": rd["hp"][1 - mi],
@@ -308,6 +335,7 @@ def main(argv=None):
     m = sub.add_parser("make-package")
     m.add_argument("name"); m.add_argument("build"); m.add_argument("orders")
     m.add_argument("--seed", type=int, default=1); m.add_argument("--out")
+    m.add_argument("--map", default=mp.DEFAULT_MAP_ID)
     f = sub.add_parser("fight")
     f.add_argument("pkg_a"); f.add_argument("pkg_b")
     f.add_argument("--rounds", type=int, default=3); f.add_argument("--tps", type=int, default=30)
@@ -318,7 +346,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         if a.cmd == "make-package":
-            pkg = make_package(a.name, load_json(a.build), load_json(a.orders), a.seed)
+            pkg = make_package(a.name, load_json(a.build), load_json(a.orders), a.seed, map_id=a.map)
             txt = json.dumps(pkg, ensure_ascii=False, indent=1)
             if a.out:
                 with open(a.out, "w", encoding="utf-8") as fh:

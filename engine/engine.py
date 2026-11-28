@@ -14,6 +14,7 @@ import random
 from dataclasses import dataclass, field
 
 from build import resolve_spec
+import maps as mp
 from effects import (aux_fx, boosted, booster_advance, booster_try_activate,
                      effective_scan_range, repair_amount)
 
@@ -72,7 +73,8 @@ class Observation:
     arena: tuple
     me: dict            # x,y,direction,gun_direction,radar_direction,speed,hp,hp_max,energy(EN),energy_max(EN最大),gun_heat + machine stats
     scan: dict | None   # enemy seen this tick: x,y,direction,speed,hp,hp_max,energy(EN),energy_max,distance
-    events: list        # dicts: {"type": hit_by_bullet|bullet_hit|hit_wall|hit_bot|..., ...}
+    events: list        # dicts: {"type": hit_by_bullet|bullet_hit|hit_wall|hit_bot|hit_obstacle|..., ...}
+    obstacles: tuple = ()   # マップの遮蔽物（dictのタプル）。遮蔽物なしマップでは空
 
 
 @dataclass
@@ -103,8 +105,12 @@ class _Bot:
 
 
 class Engine:
-    def __init__(self, cfg, specs, bots, seed=1, tps=30, rounds=3, label="battle"):
+    def __init__(self, cfg, specs, bots, seed=1, tps=30, rounds=3, label="battle", map_def=None):
         self.cfg, self.P, self.S = cfg, cfg["physics"], cfg["scoring"]
+        self.map = map_def
+        self.obstacles = tuple(map_def.get("obstacles", [])) if map_def else ()
+        if map_def and [map_def["arena"]["width"], map_def["arena"]["height"]] != list(self.P["arena"]):
+            self.P = {**self.P, "arena": [map_def["arena"]["width"], map_def["arena"]["height"]]}
         self.specs, self.bot_impl = specs, bots
         self.seed, self.tps, self.rounds, self.label = seed, int(tps), rounds, label
         self.dt = self.P["base_tps"] / self.tps
@@ -176,7 +182,9 @@ class Engine:
                 ip = spec.get("initial_position")
                 b.x = ip["x"] if ip else rng.uniform(mg, W - mg)
                 b.y = ip["y"] if ip else rng.uniform(mg, H - mg)
-            if math.hypot(bots[0].x - bots[1].x, bots[0].y - bots[1].y) >= P["start_min_separation"]:
+            if math.hypot(bots[0].x - bots[1].x, bots[0].y - bots[1].y) >= P["start_min_separation"] \
+                    and not (self.obstacles and any(mp.circle_overlaps(self.obstacles, b.x, b.y, b.m["radius"] + 2.0)
+                                                    for b in bots)):
                 break
         for b, spec in zip(bots, self.specs):
             ip = spec.get("initial_position")
@@ -195,7 +203,7 @@ class Engine:
               # 機体キー energy_max(=HP最大) を上書きするため、必ず展開の後ろに置く
               "hp": b.hp, "hp_max": b.m["energy_max"],
               "energy": b.energy, "energy_max": b.m["en_max"]}     # energy 系は EN
-        return Observation(rnd, tick, self.tps, tuple(self.P["arena"]), me, b.scan, list(b.events))
+        return Observation(rnd, tick, self.tps, tuple(self.P["arena"]), me, b.scan, list(b.events), self.obstacles)
 
     def _play_round(self, rnd, rng, ticks_out):
         P, dt = self.P, self.dt
@@ -250,6 +258,7 @@ class Engine:
                                     "hm": b.m.get("homing_turn_rate", 0.0)})
             # 3. bullets fly + hit test (swept segment vs circle)
             alive_bullets = []
+            pobs = [o for o in self.obstacles if o["blocks"].get("projectile")]
             for bl in bullets:
                 tgt = bots[1 - bl["o"]]
                 if bl["hm"] > 0 and tgt.alive:      # 誘導: 敵の現在位置へ最大 hm*dt だけ進路を曲げる（撃破済みなら直進）
@@ -259,6 +268,13 @@ class Engine:
                 nx = bl["x"] + step * math.sin(math.radians(bl["dir"]))
                 ny = bl["y"] + step * math.cos(math.radians(bl["dir"]))
                 hit = tgt.alive and _seg_hits_circle(bl["x"], bl["y"], nx, ny, tgt.x, tgt.y, tgt.m["radius"])
+                if self.obstacles:      # 遮蔽物: 敵との衝突時刻と比較して早い方。遮蔽物に当たった弾は消滅
+                    t_obs, _o = mp.first_obstacle_hit(pobs, bl["x"], bl["y"], nx, ny)
+                    if t_obs is not None:
+                        t_bot = mp.seg_circle_t(bl["x"], bl["y"], nx, ny, tgt.x, tgt.y, tgt.m["radius"]) if hit else None
+                        if t_bot is None or t_obs < t_bot:
+                            self._ev.append({"type": "bullet_blocked", "by": bl["o"] + 1, "obstacle": _o["id"]})
+                            continue
                 if hit:
                     sh = bots[bl["o"]]
                     raw = self.bullet_damage(bl["p"])
@@ -282,6 +298,7 @@ class Engine:
                     if cost is not None:
                         b.energy -= cost
                         self._ev.append({"type": "booster_on", "bot": b.idx + 1, "cost": cost})
+            mobs = [o for o in self.obstacles if o["blocks"].get("movement")]
             old_radar = []
             for b, it in zip(bots, intents):
                 if not b.alive:
@@ -300,6 +317,8 @@ class Engine:
                 b.speed += _clamp(target - b.speed, -lim, lim)
                 b.x += b.speed * dt * math.sin(math.radians(b.body))
                 b.y += b.speed * dt * math.cos(math.radians(b.body))
+                if mobs:
+                    self._collide_obstacles(b, mobs)
                 if b.x < R or b.x > W - R or b.y < R or b.y > H - R:
                     b.x, b.y = _clamp(b.x, R, W - R), _clamp(b.y, R, H - R)
                     raw = max(abs(b.speed) * P["wall_damage_speed_factor"] - P["wall_damage_offset"], 0.0)
@@ -322,6 +341,9 @@ class Engine:
                         eff = self._hurt(x, y, P["ram_damage"], "ram")
                         x.events.append({"type": "hit_bot", "damage": eff})
                         x.speed = 0.0
+                    if mobs:
+                        for x in (a, c):
+                            self._collide_obstacles(x, mobs, event=False)
             # 5. cooling + EN regen + radar scan
             for b, orad in zip(bots, old_radar):
                 b.heat = max(0.0, b.heat - P["cooling_rate"] * b.m["cooling_mult"] * dt)
@@ -335,6 +357,8 @@ class Engine:
                 dist = math.hypot(o.x - b.x, o.y - b.y)
                 if dist > effective_scan_range(b.m, o.m):      # sensor range: only enemies inside are detected
                     continue
+                if self.obstacles and not mp.has_line_of_sight(self.obstacles, b.x, b.y, o.x, o.y, "radar"):
+                    continue                                    # 遮蔽物越しはスキャン不可（受動センサーも同じ）
                 Ro = o.m["radius"]
                 w = math.degrees(math.asin(min(1.0, Ro / max(dist, Ro))))
                 sweep = norm180(b.radar - orad)
@@ -371,6 +395,29 @@ class Engine:
                 end_reason = "ko"
                 break
         return bots, end_reason, tick
+
+    def _collide_obstacles(self, b, mobs, event=True):
+        """円対矩形: 重なりを解消し、法線方向の速度を失う（接線方向へ滑走）。ダメージなし。"""
+        R, W, H = b.m["radius"], *self.P["arena"]
+        for _ in range(2):      # 角・複数遮蔽物の取りこぼし対策に2パス
+            touched = None
+            for o in mobs:
+                r = mp.push_out_circle(o, b.x, b.y, R)
+                if r is None:
+                    continue
+                b.x, b.y, nx, ny = r
+                h = (math.sin(math.radians(b.body)), math.cos(math.radians(b.body)))
+                into = -(h[0] * nx + h[1] * ny) * (1.0 if b.speed >= 0 else -1.0)
+                if into > 0:
+                    b.speed *= math.sqrt(max(0.0, 1.0 - into * into))    # 接線成分だけ残す
+                touched = o
+            if touched is None:
+                break
+            b.x, b.y = _clamp(b.x, R, W - R), _clamp(b.y, R, H - R)
+            if event:
+                b.events.append({"type": "hit_obstacle", "obstacle": touched["id"]})
+                self._ev.append({"type": "hit_obstacle", "bot": b.idx + 1, "obstacle": touched["id"]})
+                event = False
 
     # ------------------------------------------------------------- scoring
     def _round_scores(self, bots, reason):
@@ -449,6 +496,7 @@ class Engine:
                   "score_breakdown": [{k: round(v, 2) for k, v in t.items()} for t in totals],
                   "rounds": round_results}
         log = {"label": self.label, "arena": list(self.P["arena"]), "rounds": self.rounds,
+               **({"map": mp.map_info(self.map)} if self.map else {}),
                "tps": self.tps, "seed": self.seed,
                "participants": [{"id": i + 1, "name": s.get("name", f"bot{i+1}"),
                                  "machine": m, "color": s.get("color"),

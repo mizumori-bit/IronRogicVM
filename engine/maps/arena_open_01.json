@@ -1,0 +1,8 @@
+{
+  "map_id": "arena_open_01",
+  "name": "Open Arena",
+  "map_version": 1,
+  "rules": ["1v1"],
+  "arena": {"width": 1200, "height": 900},
+  "obstacles": []
+}

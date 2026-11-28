@@ -1,0 +1,79 @@
+{
+  "map_id": "arena_ruins_01",
+  "name": "Ruins (central bastion)",
+  "map_version": 1,
+  "rules": [
+    "1v1"
+  ],
+  "arena": {
+    "width": 1200,
+    "height": 900
+  },
+  "obstacles": [
+    {
+      "id": "center",
+      "shape": "rect",
+      "x": 520,
+      "y": 370,
+      "width": 160,
+      "height": 160,
+      "blocks": {
+        "movement": true,
+        "projectile": true,
+        "radar": true
+      }
+    },
+    {
+      "id": "left_low",
+      "shape": "rect",
+      "x": 240,
+      "y": 180,
+      "width": 60,
+      "height": 100,
+      "blocks": {
+        "movement": true,
+        "projectile": true,
+        "radar": true
+      }
+    },
+    {
+      "id": "left_high",
+      "shape": "rect",
+      "x": 240,
+      "y": 620,
+      "width": 60,
+      "height": 100,
+      "blocks": {
+        "movement": true,
+        "projectile": true,
+        "radar": true
+      }
+    },
+    {
+      "id": "right_low",
+      "shape": "rect",
+      "x": 900,
+      "y": 180,
+      "width": 60,
+      "height": 100,
+      "blocks": {
+        "movement": true,
+        "projectile": true,
+        "radar": true
+      }
+    },
+    {
+      "id": "right_high",
+      "shape": "rect",
+      "x": 900,
+      "y": 620,
+      "width": 60,
+      "height": 100,
+      "blocks": {
+        "movement": true,
+        "projectile": true,
+        "radar": true
+      }
+    }
+  ]
+}
