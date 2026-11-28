@@ -86,5 +86,99 @@ check("5f --me が両者外ならエラー", cli("fight", P("a.json"), P("b.json
 rc, out, _ = cli("make-package", "striker", ex("build_striker.json"), ex("orders_striker.json"))
 check("5g make-package は現在レートを反映", abs(json.loads(out)["rating"] - pl2["rating"]) < 1e-9)
 
+# 6. 補助装備（VM6）
+import copy, math
+from build import build_machine, load_equipment
+from effects import booster_try_activate, effective_scan_range, repair_amount
+from engine import Engine, Intent, load_config, dir_to, norm180
+from orders import normalize_orders, validate_orders
+cfg_, eq_ = load_config(), load_equipment()
+base_sel = {"frame": "標準フレーム", "armor": "軽装甲", "engine": "標準", "weapon": "機関砲", "sensor": "標準"}
+mk = lambda **kw: build_machine({**base_sel, **kw}, eq_, cfg_)["machine"]
+m0 = mk(aux=[])
+check("6a 追加装甲板: energy_max +15", mk(aux=["追加装甲板"])["energy_max"] == m0["energy_max"] + 15,
+      f"{m0['energy_max']}->{mk(aux=['追加装甲板'])['energy_max']}")
+check("6a2 aux無しの機体に aux_fx は付かない（後方互換）", "aux_fx" not in m0)
+check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.2.0")
+old = dict(load(P("a.json"))); old.pop("engine_version"); dump(old, P("old.json"))
+rc, o, err = cli("fight", P("old.json"), P("b.json"))
+check("6b2 旧パッケージ(フィールド無し)との対戦は警告のみで続行", rc == 0 and "engine_version 不一致" in err and "0.1.0" in err and "warnings" in json.loads(o))
+rc, o, err = cli("fight", P("a.json"), P("b.json"))
+check("6b3 同一バージョン同士は警告なし", rc == 0 and err == "")
+
+class Idle:
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent()
+class Boost:                       # 常にブースターを要求し、全速で進む
+    def __init__(self, on=True): self.on = on
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent(target_speed=99.0, booster=self.on)
+class Aimer:                       # (300,300) へ機関砲を撃ち続ける
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me = obs.me
+        gb = norm180(dir_to(me["x"], me["y"], 300, 300) - me["gun_direction"])
+        return Intent(gun_turn_rate=gb, fire=1.0 if abs(gb) < 1.0 else 0.0)
+class Scanner:
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent(radar_turn_rate=1e9)
+
+def run_ticks(selA, selB, botA, botB, ticks, posA, posB):
+    spec = lambda n, sel, pos: {"name": n, "build": sel, "initial_position": {"x": pos[0], "y": pos[1], "direction": 90}}
+    cfg = copy.deepcopy(cfg_); cfg["physics"]["round_max_seconds"] = ticks / 30
+    return Engine(cfg, [spec("A", selA, posA), spec("B", selB, posB)], [botA, botB], seed=1, tps=30, rounds=1).run()
+evs = lambda log, t: [(r["t"], e) for r in log["ticks"] for e in r.get("ev", []) if e["type"] == t]
+sel = lambda *aux, **kw: {**base_sel, **kw, "aux": list(aux)}
+
+# 自己修復
+mr = mk(aux=["自己修復ユニット"])
+check("6c 自己修復の式: +0.05/tick・満タン0・残り上限でクリップ",
+      abs(repair_amount(mr, 50, 0, 1.0) - 0.05) < 1e-12 and repair_amount(mr, mr["energy_max"], 0, 1.0) == 0
+      and abs(repair_amount(mr, 50, 19.98, 1.0) - 0.02) < 1e-9 and repair_amount(mr, 50, 20, 1.0) == 0)
+_, lg = run_ticks(sel("自己修復ユニット"), sel(), Idle(), Aimer(), 600, (300, 300), (700, 300))
+rep = [e for _, e in evs(lg, "repair") if e["bot"] == 1]
+check("6c2 被弾後に repair イベントが出る（毎tick 0.05）", len(rep) > 0 and all(abs(e["amount"] - 0.05) < 1e-9 for e in rep), f"n={len(rep)}")
+# 上限20: 毎tick回復だけで20に達するよう、被弾し続ける長時間戦で合計を確認（20到達後は止まる）
+long_cfg_sel = sel("自己修復ユニット", "追加装甲板", frame="重量フレーム", armor="重装甲", budget=999)   # 長く生き残る機体（予算は試験用に拡張）
+_, lg2 = run_ticks(long_cfg_sel, sel(), Idle(), Aimer(), 3000, (300, 300), (700, 300))
+tot2 = sum(e["amount"] for _, e in evs(lg2, "repair") if e["bot"] == 1)
+check("6c3 1ラウンド総回復が上限20に達して止まる", abs(tot2 - 20.0) < 1e-3, f"total={tot2:.3f}")
+
+# ブースター
+selB = sel("ブースター")
+mb = mk(aux=["ブースター"])
+check("6d energy<1 は発動しない／1ちょうどは発動", booster_try_activate(mb, {"left": 0.0, "cd": 0.0}, 0.9) is None
+      and booster_try_activate(mb, {"left": 0.0, "cd": 0.0}, 1.0) == 1.0)
+_, lb = run_ticks(selB, sel(), Boost(True), Idle(), 500, (100, 100), (1100, 700))
+on, off = [t for t, _ in evs(lb, "booster_on")], [t for t, _ in evs(lb, "booster_off")]
+check("6d2 発動イベントが記録され持続60tick", len(on) >= 1 and len(off) >= 1 and off[0] - on[0] + 1 == 60, f"on={on} off={off}")
+check("6d3 終了後300tickは再発動せず、明けた次のtickで再発動", len(on) >= 2 and on[1] - off[0] == 301, f"on={on} off={off}")
+e1 = next(b for b in lb["ticks"][0]["b"] if b["i"] == 1)["e"]
+check("6d4 発動コストで energy -1", abs(e1 - (mb["energy_max"] - 1)) < 0.06, f"e={e1}")
+def peak(log):
+    pos = [next(b for b in r["b"] if b["i"] == 1) for r in log["ticks"]]
+    return max(math.hypot(pos[k+1]["x"] - pos[k]["x"], pos[k+1]["y"] - pos[k]["y"]) for k in range(len(pos) - 1))
+_, lbn = run_ticks(selB, sel(), Boost(False), Idle(), 80, (100, 100), (1100, 700))
+_, lbb = run_ticks(selB, sel(), Boost(True), Idle(), 80, (100, 100), (1100, 700))
+check("6d5 作動中の最高速度×1.5", abs(peak(lbb) / peak(lbn) - 1.5) < 0.01, f"{peak(lbn):.2f}->{peak(lbb):.2f}")
+o_old = load(ex("orders_striker.json")); o_old.pop("aux", None)
+check("6d6 既存orders（auxキー無し）は既定 both で補完", normalize_orders(o_old)["aux"]["booster"] == "both")
+o_bad = copy.deepcopy(o_old); o_bad["aux"] = {"booster": "always"}
+o_off = copy.deepcopy(o_old); o_off["aux"] = {"booster": "off"}
+check("6d7 不正なbooster値は拒否、offは受理", not validate_orders(o_bad)[0] and validate_orders(o_off)[0])
+
+# ジャマー
+mj = mk(aux=["ジャマー"])
+rs = {n: effective_scan_range(mk(sensor=n, aux=[]), mj) for n in ("簡易", "標準", "高性能")}
+check("6e ジャマー: 簡易/標準×0.8・高性能×0.9",
+      abs(rs["簡易"] - 320) < 1e-9 and abs(rs["標準"] - 480) < 1e-9 and abs(rs["高性能"] - 900) < 1e-9, str(rs))
+check("6e2 ジャマー無し相手には減衰しない", effective_scan_range(mk(aux=[]), m0) == 600)
+scans = lambda res: res["rounds"][0]["scan_ticks"][0]
+r_j, _ = run_ticks(sel(), sel("ジャマー"), Scanner(), Idle(), 90, (300, 300), (800, 300))   # 距離500 > 480
+r_n, _ = run_ticks(sel(), sel(), Scanner(), Idle(), 90, (300, 300), (800, 300))             # 距離500 < 600
+r_c, _ = run_ticks(sel(), sel("ジャマー"), Scanner(), Idle(), 90, (300, 300), (650, 300))   # 距離350 < 480
+check("6e3 実戦: 距離500はジャマー相手を捕捉できず、無し相手は捕捉でき、距離350なら捕捉できる",
+      scans(r_j) == 0 and scans(r_n) > 0 and scans(r_c) > 0, f"{scans(r_j)}/{scans(r_n)}/{scans(r_c)}")
+
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)

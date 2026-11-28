@@ -1,5 +1,5 @@
 {
-  "_note": "第1段階の装備表（ref/vm-battle-game-params-draft-2026-11-27.md）。数値は調整前提。補助装備の重量・コスト・電力は正本に値がないため仮置き。",
+  "_note": "第1段階の装備表（ref/vm-battle-game-params-draft-2026-11-27.md）。数値は調整前提。補助装備の重量・コスト・電力は正本に値がないため仮置き。aux の effect は effects.py が解釈する（時間量は30TPS基準tick）。",
   "frames": {
     "軽量フレーム": {"durability": 80,  "radius": 14, "capacity": 60,  "aux_slots": 1, "cost": 0},
     "標準フレーム": {"durability": 100, "radius": 18, "capacity": 100, "aux_slots": 2, "cost": 10},
@@ -35,9 +35,9 @@
     "高性能": {"radar_turn": 90, "scan_range": 1000, "weight": 10, "cost": 25, "power_use": 12}
   },
   "aux": {
-    "ブースター":       {"weight": 6, "cost": 10, "power_use": 4, "effect": "stage3"},
-    "追加装甲板":       {"weight": 8, "cost": 10, "power_use": 0, "effect": "stage3"},
-    "自己修復ユニット": {"weight": 6, "cost": 15, "power_use": 3, "effect": "stage3"},
-    "ジャマー":         {"weight": 5, "cost": 12, "power_use": 5, "effect": "stage3"}
+    "ブースター":       {"weight": 6, "cost": 10, "power_use": 4, "effect": {"booster_speed_mult": 1.5, "booster_accel_mult": 1.5, "booster_duration": 60, "booster_cooldown": 300, "booster_energy_cost": 1}},
+    "追加装甲板":       {"weight": 8, "cost": 10, "power_use": 0, "effect": {"energy_max_bonus": 15}},
+    "自己修復ユニット": {"weight": 6, "cost": 15, "power_use": 3, "effect": {"repair_per_tick": 0.05, "repair_round_cap": 20}},
+    "ジャマー":         {"weight": 5, "cost": 12, "power_use": 5, "effect": {"jam_scan_mult": {"簡易": 0.8, "標準": 0.8, "高性能": 0.9}}}
   }
 }

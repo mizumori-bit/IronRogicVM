@@ -9,6 +9,8 @@ selection = {"frame","armor","armor_distribution"(optional),"engine","weapon",
 import json
 import os
 
+from effects import collect_aux_effects
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 CATS = (("frame", "frames"), ("armor", "armors"), ("engine", "engines"),
         ("weapon", "weapons"), ("sensor", "sensors"))
@@ -68,8 +70,9 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
     machine = None
     if not errors:
         d = equip["armor_distributions"][dist_name]
+        fx = collect_aux_effects(auxs)
         machine = {
-            "energy_max": fr["durability"], "radius": fr["radius"],
+            "energy_max": fr["durability"] + fx["energy_max_bonus"], "radius": fr["radius"],
             "armor_strength": ar["strength"],
             "armor_dist": {"front": d["front"], "side": d["side"], "rear": d["rear"]},
             "max_speed": en["max_speed"], "accel": en["accel"],
@@ -82,7 +85,10 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
             "radar_turn_rate": se["radar_turn"], "scan_range": se["scan_range"],
             "gun_heat_model": "none",   # build weapons are paced by fire_interval only
             "weight": weight, "cost": cost, "power_use": power_use, "power_out": en["power_out"],
+            "sensor": selection["sensor"],
         }
+        if any(v for k, v in fx.items() if k != "energy_max_bonus"):
+            machine["aux_fx"] = fx     # 戦闘中効果（effects.py）。aux 無しの機体には付けない（後方互換）
     return {"ok": not errors, "errors": errors, "machine": machine, "totals": totals,
             "selection": {**selection, "armor_distribution": dist_name, "aux": aux_names}}
 

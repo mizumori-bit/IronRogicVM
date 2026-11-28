@@ -7,5 +7,6 @@
                "even_under_fire_style": "seesaw", "default_style": "orbit", "orbit_flip_on_hit": true},
   "radar": {"mode": "lock", "spin_when_lost_turns": 5},
   "fire": {"predictive": true, "power_close": 3.0, "power_mid": 2.0, "power_far": 1.0,
-           "hold_when_energy_below_pct": 10}
+           "hold_when_energy_below_pct": 10},
+  "aux": {"booster": "both"}
 }

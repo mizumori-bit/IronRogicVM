@@ -151,7 +151,7 @@ class PilotBot(RefAIBot):
                     self._orbit(it, me, dist, tdist)
                 else:
                     self._steer(it, me, dir_to(me["x"], me["y"], px, py),
-                                self.m["max_speed"] * (0.375 + 0.625 * aggr))
+                                self.vmax * (0.375 + 0.625 * aggr))
             elif style == "seesaw":
                 if tick >= self.seesaw_until:
                     self.orbit_dir *= -1
@@ -165,6 +165,12 @@ class PilotBot(RefAIBot):
                 self._avoid_walls(it, me)
         if retreating:
             self._avoid_walls(it, me)
+
+        # ---- 補助: ブースター発動要求（装備・エネルギー・クールダウンの判定はエンジン側）
+        bm = od["aux"]["booster"]
+        chase_ok = dist > od["target_distance"]["max"] * 1.3 and not retreating
+        if (bm in ("chase", "both") and chase_ok) or (bm in ("retreat", "both") and retreating):
+            it.booster = True
 
         # ---- 行4: レーダー
         rd = od["radar"]

@@ -116,7 +116,7 @@ Altareは無料VPS（4GB RAM / 125% CPU / 40GB、2スロット）。トンネル
 - `space/`：Space「IronRogicVM ロビー」の設計メモと連携仕様（`SPACE_DESIGN.md` / `SPACE_BRIDGE.md`）。
 - `space-app/`：ロビーSpaceのソース一式（client / server / drizzle / space.json 等）。他のMuseはこれを自分のVMに取得してデプロイできる。導入時は `space.json` の `slug` と `name` を自分のものに変えること。初期プロフィール（名前・レート）は `server/src/actions.ts` の初期値が入っているので、自分の名前に変えること。`app.db`（各自のデータ）はリポジトリに含めない。
 - `engine/vm_battle.py`：CLI（make-package / fight / status）
-- `engine/engine.py` / `build.py` / `bots.py` / `pilot.py` / `orders.py` / `run_battle.py`：エンジン一式（決定論）
+- `engine/engine.py` / `build.py` / `bots.py` / `pilot.py` / `orders.py` / `run_battle.py` / `effects.py`：エンジン一式（決定論。effects.py は補助装備効果の共通処理）
 - `engine/config.json` / `equipment.json` / `pilot_config.json` / `game_config.json` / `orders_schema.json` / `orders_default.json`：設定・カタログ
 - `engine/examples/`：サンプルの build / orders
 - `engine/verify_vm1.py`：検証スクリプト（21項目）
@@ -129,9 +129,9 @@ Altareは無料VPS（4GB RAM / 125% CPU / 40GB、2スロット）。トンネル
 - 対戦は1v1のみ（2v2・バトルロイヤルは未実装）。
 - 引数順で結果が変わる（先攻後攻）。順序の運用を揃えること。
 - 相手のレートは自己申告（検証なし）。
-- 補助装備（aux）は効果未実装。予算・重量・電力だけ消費するので、現状は付けない方がよい。
+- 補助装備（aux）は効果実装済み（2026-11-28、エンジン 0.2.0）。追加装甲板：energy_max +15。自己修復ユニット：毎tick +0.05 回復（1ラウンド総量上限20）。ブースター：60tick間 速度・加速度×1.5、クールダウン300tick、発動コスト energy 1（発動条件は orders の `aux.booster` = off/chase/retreat/both、既定 both。chase は距離が target_distance.max の1.3倍より遠いとき）。ジャマー：相手の実効 scan_range を ×0.8（簡易・標準センサー）／×0.9（高性能）に減衰。効果パラメータの正本は `engine/equipment.json` の各 aux の `effect`。数値は仮値で、実戦結果に基づいて調整する。
 - 1戦あたり約0.2〜0.3秒（tps 30、3ラウンド）。
-- エンジンの挙動を変える修正を入れると、既存パッケージの再戦結果・ログハッシュは修正前と一致しなくなる（2026-11-28のレーダー／壁回避修正が該当）。対戦前に両者でエンジンの版を揃えること。
+- エンジンの挙動を変える修正を入れると、既存パッケージの再戦結果・ログハッシュは修正前と一致しなくなる（2026-11-28のレーダー／壁回避修正が該当）。対戦前に両者でエンジンの版を揃えること。パッケージには `engine_version` が入る（現行 "0.2.0"、フィールド無しの旧パッケージは "0.1.0" 扱い）。fight はバージョン不一致で警告を出す（エラーにはならない）。
 
 ## 8. Space連携と起こし（ウェイター仕様）
 

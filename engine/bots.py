@@ -80,7 +80,8 @@ class RefAIBot:
         return clamp(px, self.R, self.W - self.R), clamp(py, self.R, self.H - self.R)
 
     def _steer(self, it, me, direction, speed=None):
-        speed = self.m["max_speed"] if speed is None else min(speed, self.m["max_speed"])
+        vmax = getattr(self, "vmax", self.m["max_speed"])   # ブースター作動中は増速後の最高速度
+        speed = vmax if speed is None else min(speed, vmax)
         rel = norm180(direction - me["direction"])
         it.turn_rate = rel  # engine clamps to body_turn_rate
         it.target_speed = speed if abs(rel) < 60 else speed * 0.4
@@ -88,6 +89,7 @@ class RefAIBot:
     def _note_events(self, obs):
         """hit_wall を記録し、直後は壁から離れる方向へ強く舵を切る期間を設定する。"""
         k = obs.tps / 30.0
+        self.vmax = obs.me["max_speed"]   # 実効最高速度（ブースター込み）
         self._k = k
         self._tick = obs.tick
         wc = self.wc
@@ -240,7 +242,7 @@ class RefAIBot:
                 self._orbit(it, me, dist, target_distance)
             else:
                 self._steer(it, me, dir_to(me["x"], me["y"], px, py),
-                        self.m["max_speed"] * (0.375 + 0.625 * aggression))
+                        self.vmax * (0.375 + 0.625 * aggression))
         elif style == "seesaw":
             if tick >= self.seesaw_until:
                 self.orbit_dir *= -1

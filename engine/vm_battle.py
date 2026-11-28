@@ -22,6 +22,8 @@ from orders import validate_orders  # noqa: E402
 from run_battle import run_match  # noqa: E402
 
 FORMAT = "ironrogic-vm-package-v1"
+ENGINE_VERSION = "0.2.0"       # 補助装備効果（aux）を実装した版。フィールド無しの旧パッケージは OLD_ENGINE_VERSION 扱い
+OLD_ENGINE_VERSION = "0.1.0"
 INIT_RATING = 1500.0
 K = 32.0
 NAME_RE = r"[\w\-]{1,32}"
@@ -137,7 +139,7 @@ def make_package(name, build, orders, seed=1, rating=None):
     check_name(name)
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise VMError("seed は整数")
-    return {"format": FORMAT, "name": name, "build": validate_build(build),
+    return {"format": FORMAT, "engine_version": ENGINE_VERSION, "name": name, "build": validate_build(build),
             "orders": validate_orders_or_die(orders),
             "rating": float(load_player(name)["rating"] if rating is None else rating), "seed": seed}
 
@@ -151,6 +153,8 @@ def load_package(path):
         raise VMError(f"{path}: seed が整数でない")
     if not isinstance(p.get("rating"), (int, float)) or isinstance(p.get("rating"), bool):
         raise VMError(f"{path}: rating が数値でない")
+    if p.get("engine_version") is not None and not isinstance(p["engine_version"], str):
+        raise VMError(f"{path}: engine_version が文字列でない")
     p["build"] = validate_build(p.get("build"))      # fight 時にも再検証
     p["orders"] = validate_orders_or_die(p.get("orders"))
     return p
@@ -174,6 +178,12 @@ def fight(pa, pb, rounds=3, tps=30, me=None):
         raise VMError(f"tps は {gc['allowed_tps']} のいずれか")
     if me is not None and me not in (pa["name"], pb["name"]):
         raise VMError(f"--me {me!r} はどちらのパッケージ名とも一致しない")
+    va, vb = pa.get("engine_version", OLD_ENGINE_VERSION), pb.get("engine_version", OLD_ENGINE_VERSION)
+    warnings = []
+    if va != vb:
+        w = f"engine_version 不一致: {pa['name']}={va} / {pb['name']}={vb}（現在のエンジンは {ENGINE_VERSION}。対戦は現在のエンジンで実行される）"
+        warnings.append(w)
+        print(f"warning: {w}", file=sys.stderr)
     seed = pa["seed"]
     result, log = run_match(spec_of(pa), spec_of(pb), rounds, tps, seed, load_config(),
                             f"{pa['name']}-vs-{pb['name']}-s{seed}")
@@ -197,6 +207,8 @@ def fight(pa, pb, rounds=3, tps=30, me=None):
         "log_hash": log_hash(log), "log_hash_rounding": f"floats rounded to {HASH_ROUND} decimals; ticks only",
         "rating_updated": None,
     }
+    if warnings:
+        out["warnings"] = warnings
     if me is not None:
         pl = load_player(me)
         i = 0 if me == pa["name"] else 1

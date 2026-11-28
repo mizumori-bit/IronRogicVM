@@ -14,6 +14,8 @@ import random
 from dataclasses import dataclass, field
 
 from build import resolve_spec
+from effects import (boosted, booster_advance, booster_try_activate,
+                     effective_scan_range, repair_amount)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -57,6 +59,7 @@ class Intent:
     gun_turn_rate: float = 0.0
     radar_turn_rate: float = 0.0
     fire: float = 0.0             # >0: fire with this power (clamped to firepower_max)
+    booster: bool = False         # True: ブースター発動を要求（装備・エネルギー・クールダウンはエンジンが判定）
 
 
 @dataclass
@@ -91,6 +94,8 @@ class _Bot:
     # per-round scoring accumulators
     sc: dict = field(default_factory=dict)
     dmg_to: dict = field(default_factory=dict)   # (kind) -> damage dealt to enemy this round
+    boost: dict = field(default_factory=lambda: {"left": 0.0, "cd": 0.0})   # ブースター残り/クールダウン（base tick）
+    repaired: float = 0.0      # このラウンドの自己修復合計
 
 
 class Engine:
@@ -177,7 +182,9 @@ class Engine:
         me = {"x": b.x, "y": b.y, "direction": b.body, "gun_direction": b.gun,
               "radar_direction": b.radar, "speed": b.speed, "energy": b.energy,
               "gun_heat": b.heat, "fire_cooldown": b.cd,
-              "shot_speed": self.bullet_speed(b.m, b.m["firepower_max"]), **b.m}
+              "shot_speed": self.bullet_speed(b.m, b.m["firepower_max"]),
+              **boosted(b.m, b.boost["left"] > 0),
+              "booster_active": b.boost["left"] > 0, "booster_cooldown": b.boost["cd"]}
         return Observation(rnd, tick, self.tps, tuple(self.P["arena"]), me, b.scan, list(b.events))
 
     def _play_round(self, rnd, rng, ticks_out):
@@ -238,12 +245,18 @@ class Engine:
                     alive_bullets.append(bl)
             bullets = alive_bullets
             # 4. turn + move
+            for b, it in zip(bots, intents):   # ブースター発動（要求 -> 装備・エネルギー・クールダウンを判定）
+                if it.booster and b.alive:
+                    cost = booster_try_activate(b.m, b.boost, b.energy)
+                    if cost is not None:
+                        b.energy -= cost
+                        self._ev.append({"type": "booster_on", "bot": b.idx + 1, "cost": cost})
             old_radar = []
             for b, it in zip(bots, intents):
                 if not b.alive:
                     old_radar.append(b.radar)
                     continue
-                m, R = b.m, b.m["radius"]
+                m, R = boosted(b.m, b.boost["left"] > 0), b.m["radius"]
                 eff_turn = m["body_turn_rate"] * max(0.0, 1.0 - P["turn_speed_penalty"] * abs(b.speed))
                 b.body = norm360(b.body + _clamp(it.turn_rate, -eff_turn, eff_turn) * dt)
                 b.gun = norm360(b.gun + _clamp(it.gun_turn_rate, -m["gun_turn_rate"], m["gun_turn_rate"]) * dt)
@@ -262,6 +275,8 @@ class Engine:
                     eff = self._hurt(b, None, raw, "wall") if raw > 0 else 0.0
                     b.events.append({"type": "hit_wall", "damage": eff})
                     b.speed = 0.0
+                if booster_advance(b.m, b.boost, dt):
+                    self._ev.append({"type": "booster_off", "bot": b.idx + 1})
             a, c = bots
             if a.alive and c.alive:
                 d = math.hypot(a.x - c.x, a.y - c.y)
@@ -285,7 +300,7 @@ class Engine:
                 if not (b.alive and o.alive):
                     continue
                 dist = math.hypot(o.x - b.x, o.y - b.y)
-                if dist > b.m["scan_range"]:      # sensor range: only enemies inside are detected
+                if dist > effective_scan_range(b.m, o.m):      # sensor range: only enemies inside are detected
                     continue
                 Ro = o.m["radius"]
                 w = math.degrees(math.asin(min(1.0, Ro / max(dist, Ro))))
@@ -298,6 +313,14 @@ class Engine:
                               "radius": Ro}
                     self._stats["scan_ticks"][b.idx] += 1
                     b.events.append({"type": "scanned_bot", **b.scan})
+            # 5b. 自己修復（生存中のみ。ラウンド総量上限あり）
+            for b in bots:
+                if b.alive and b.energy > 1e-9:
+                    amt = repair_amount(b.m, b.energy, b.repaired, dt)
+                    if amt > 0:
+                        b.energy += amt
+                        b.repaired += amt
+                        self._ev.append({"type": "repair", "bot": b.idx + 1, "amount": round(amt, 4)})
             # 6. deaths
             dead_now = [b for b in bots if b.alive and b.energy <= 1e-9]
             for b in dead_now:
