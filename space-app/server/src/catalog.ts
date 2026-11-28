@@ -9,6 +9,8 @@ export interface BuildSel {
   engine: string;
   weapon: string;
   sensor: string;
+  /** ジェネレーター（Phase 4）。未指定＝標準ジェネレーター扱いで cost/weight は加算しない（旧パッケージ互換）。 */
+  generator?: string;
   aux: string[];
 }
 
@@ -87,6 +89,14 @@ interface WeaponDef {
   cost: number;
   power_use: number;
 }
+interface GeneratorDef {
+  en_max: number;
+  en_regen: number;
+  fire_cost_mult: number;
+  weight: number;
+  cost: number;
+  power_use: number;
+}
 interface SensorDef {
   radar_turn: number;
   scan_range: number;
@@ -107,7 +117,8 @@ export type AuxEffect =
     }
   | { energy_max_bonus: number }
   | { repair_per_tick: number; repair_round_cap: number }
-  | { jam_scan_mult: Record<string, number> };
+  | { jam_scan_mult: Record<string, number> }
+  | { cooling_mult: number };
 
 interface AuxDef {
   weight: number;
@@ -126,6 +137,8 @@ export const EQUIPMENT: {
   engines: Record<string, EngineDef>;
   weapons: Record<string, WeaponDef>;
   sensors: Record<string, SensorDef>;
+  generators: Record<string, GeneratorDef>;
+  default_generator: string;
   aux: Record<string, AuxDef>;
 } = {
   frames: {
@@ -166,6 +179,13 @@ export const EQUIPMENT: {
     追尾特化: { radar_turn: 120, scan_range: 450, weight: 6, cost: 18, power_use: 10 },
     受動: { radar_turn: 60, scan_range: 500, weight: 4, cost: 15, power_use: 4, arc_free: true },
   },
+  generators: {
+    標準ジェネレーター: { en_max: 50, en_regen: 0.08, fire_cost_mult: 1.0, weight: 8, cost: 10, power_use: 0 },
+    大容量ジェネレーター: { en_max: 100, en_regen: 0.05, fire_cost_mult: 1.0, weight: 14, cost: 20, power_use: 0 },
+    高効率ジェネレーター: { en_max: 50, en_regen: 0.1, fire_cost_mult: 0.55, weight: 8, cost: 20, power_use: 0 },
+    急速回復ジェネレーター: { en_max: 35, en_regen: 0.32, fire_cost_mult: 1.0, weight: 10, cost: 20, power_use: 0 },
+  },
+  default_generator: "標準ジェネレーター",
   aux: {
     ブースター: {
       weight: 6,
@@ -192,6 +212,7 @@ export const EQUIPMENT: {
       power_use: 5,
       effect: { jam_scan_mult: { 簡易: 0.8, 標準: 0.8, 高性能: 0.9 } },
     },
+    冷却装置: { weight: 5, cost: 12, power_use: 4, effect: { cooling_mult: 1.6 } },
   },
 };
 
@@ -244,7 +265,12 @@ export interface BuildTotals {
 }
 
 export interface MachineStats {
+  /** HP最大（フレーム耐久＋追加装甲板ボーナス）。キー名 energy_max はエンジン側の旧仕様の名残。 */
   energy_max: number;
+  en_max: number;
+  en_regen: number;
+  fire_cost_mult: number;
+  cooling_mult: number;
   radius: number;
   armor_strength: number;
   armor_front: number;
@@ -275,6 +301,10 @@ export function checkBuild(sel: BuildSel): BuildCheck {
   const en = EQUIPMENT.engines[sel.engine];
   const wp = EQUIPMENT.weapons[sel.weapon];
   const se = EQUIPMENT.sensors[sel.sensor];
+  // ジェネレーター未指定（旧 build）は標準ジェネレーター扱い。build.py と同じ互換ルール。
+  const genGiven = Boolean(sel.generator);
+  const genName = sel.generator || EQUIPMENT.default_generator;
+  const gn = EQUIPMENT.generators[genName];
   const distName = sel.armor_distribution || EQUIPMENT.default_armor_distribution;
   const dist = EQUIPMENT.armor_distributions[distName];
   if (!fr) errors.push(`frame: 未知の装備 ${sel.frame}`);
@@ -282,6 +312,7 @@ export function checkBuild(sel: BuildSel): BuildCheck {
   if (!en) errors.push(`engine: 未知の装備 ${sel.engine}`);
   if (!wp) errors.push(`weapon: 未知の装備 ${sel.weapon}`);
   if (!se) errors.push(`sensor: 未知の装備 ${sel.sensor}`);
+  if (!gn) errors.push(`generator: 未知の装備 ${genName}`);
   if (!dist) errors.push(`armor_distribution: 未知の配分 ${distName}`);
   const auxDefs: AuxDef[] = [];
   for (const a of sel.aux ?? []) {
@@ -289,14 +320,28 @@ export function checkBuild(sel: BuildSel): BuildCheck {
     if (!d) errors.push(`aux: 未知の補助装備 ${a}`);
     else auxDefs.push(d);
   }
-  if (errors.length || !fr || !ar || !en || !wp || !se || !dist) {
+  if (errors.length || !fr || !ar || !en || !wp || !se || !gn || !dist) {
     return { ok: false, errors, totals: null, machine: null };
   }
+  // 後方互換: generator 省略（旧 build）は標準ジェネレーターを無償・無重量で付ける。
+  // 明示指定した場合は仕様どおり cost と weight を払う（build.py と同じ）。
   const weight =
-    ar.weight + en.weight + wp.weight + se.weight + auxDefs.reduce((s, a) => s + a.weight, 0);
+    ar.weight +
+    en.weight +
+    wp.weight +
+    se.weight +
+    (genGiven ? gn.weight : 0) +
+    auxDefs.reduce((s, a) => s + a.weight, 0);
   const cost =
-    fr.cost + ar.cost + en.cost + wp.cost + se.cost + auxDefs.reduce((s, a) => s + a.cost, 0);
-  const powerUse = wp.power_use + se.power_use + auxDefs.reduce((s, a) => s + a.power_use, 0);
+    fr.cost +
+    ar.cost +
+    en.cost +
+    wp.cost +
+    se.cost +
+    (genGiven ? gn.cost : 0) +
+    auxDefs.reduce((s, a) => s + a.cost, 0);
+  const powerUse =
+    wp.power_use + se.power_use + gn.power_use + auxDefs.reduce((s, a) => s + a.power_use, 0);
   const totals: BuildTotals = {
     weight,
     capacity: fr.capacity,
@@ -317,10 +362,18 @@ export function checkBuild(sel: BuildSel): BuildCheck {
     (s, a) => s + ("energy_max_bonus" in a.effect ? a.effect.energy_max_bonus : 0),
     0,
   );
+  // 冷却装置の冷却倍率（effects.py と同じく 1 + Σ(mult - 1) で合算）
+  const coolingMult =
+    1 +
+    auxDefs.reduce((s, a) => s + ("cooling_mult" in a.effect ? a.effect.cooling_mult - 1 : 0), 0);
   const machine: MachineStats | null = errors.length
     ? null
     : {
         energy_max: fr.durability + energyMaxBonus,
+        en_max: gn.en_max,
+        en_regen: gn.en_regen,
+        fire_cost_mult: gn.fire_cost_mult,
+        cooling_mult: coolingMult,
         radius: fr.radius,
         armor_strength: ar.strength,
         armor_front: dist.front,

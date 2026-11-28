@@ -22,6 +22,8 @@ const buildSchema = z.object({
   engine: z.string().min(1).max(32),
   weapon: z.string().min(1).max(32),
   sensor: z.string().min(1).max(32),
+  // ジェネレーター（Phase 4）。旧 build には無いので任意。未指定＝標準ジェネレーター扱い。
+  generator: z.string().min(1).max(32).optional(),
   aux: z.array(z.string().min(1).max(32)).max(3),
 });
 
@@ -79,6 +81,10 @@ const totalsSchema = z.object({
 
 const machineSchema = z.object({
   energy_max: z.number(),
+  en_max: z.number(),
+  en_regen: z.number(),
+  fire_cost_mult: z.number(),
+  cooling_mult: z.number(),
   radius: z.number(),
   armor_strength: z.number(),
   armor_front: z.number(),

@@ -68,6 +68,19 @@ export const SENSORS: Record<
   受動: { radar_turn: 60, scan_range: 500, weight: 4, cost: 15, power_use: 4, arc_free: true },
 };
 
+export const GENERATORS: Record<
+  string,
+  { en_max: number; en_regen: number; fire_cost_mult: number; weight: number; cost: number; power_use: number }
+> = {
+  標準ジェネレーター: { en_max: 50, en_regen: 0.08, fire_cost_mult: 1.0, weight: 8, cost: 10, power_use: 0 },
+  大容量ジェネレーター: { en_max: 100, en_regen: 0.05, fire_cost_mult: 1.0, weight: 14, cost: 20, power_use: 0 },
+  高効率ジェネレーター: { en_max: 50, en_regen: 0.1, fire_cost_mult: 0.55, weight: 8, cost: 20, power_use: 0 },
+  急速回復ジェネレーター: { en_max: 35, en_regen: 0.32, fire_cost_mult: 1.0, weight: 10, cost: 20, power_use: 0 },
+};
+
+/** build に generator が無い場合の既定（標準ジェネレーター扱い）。 */
+export const DEFAULT_GENERATOR = "標準ジェネレーター";
+
 /** センサーの特性メモ（受動はレーダーの向きによらず距離内で検出できる）。 */
 export const SENSOR_NOTES: Record<string, string> = {
   受動: "向き不問で検出",
@@ -83,7 +96,8 @@ export type AuxEffect =
     }
   | { energy_max_bonus: number }
   | { repair_per_tick: number; repair_round_cap: number }
-  | { jam_scan_mult: Record<string, number> };
+  | { jam_scan_mult: Record<string, number> }
+  | { cooling_mult: number };
 
 export const AUX: Record<
   string,
@@ -114,6 +128,7 @@ export const AUX: Record<
     power_use: 5,
     effect: { jam_scan_mult: { 簡易: 0.8, 標準: 0.8, 高性能: 0.9 } },
   },
+  冷却装置: { weight: 5, cost: 12, power_use: 4, effect: { cooling_mult: 1.6 } },
 };
 
 /** AUX セクションに出す効果の短い説明。 */
@@ -122,6 +137,7 @@ export const AUX_EFFECT_LABELS: Record<string, string> = {
   追加装甲板: "耐久+15",
   自己修復ユニット: "毎tick回復（上限20）",
   ジャマー: "相手の索敵範囲を減衰",
+  冷却装置: "砲の熱の冷却速度×1.6（複数搭載で加算）",
 };
 
 /** 追加装甲板などによる energy_max ボーナスの合算（エンジン build.py と同じ）。 */
@@ -130,6 +146,14 @@ export function auxEnergyBonus(auxNames: string[]): number {
     const d = AUX[name];
     return s + (d && "energy_max_bonus" in d.effect ? d.effect.energy_max_bonus : 0);
   }, 0);
+}
+
+/** 冷却装置の冷却倍率（エンジン effects.py と同じく 1 + Σ(mult - 1) で合算）。 */
+export function auxCoolingMult(auxNames: string[]): number {
+  return auxNames.reduce((s, name) => {
+    const d = AUX[name];
+    return s + (d && "cooling_mult" in d.effect ? d.effect.cooling_mult - 1 : 0);
+  }, 1);
 }
 
 export interface LocalCheck {
@@ -153,11 +177,16 @@ export function checkBuildLocal(b: BuildSel): LocalCheck {
   const en = ENGINES[b.engine];
   const wp = WEAPONS[b.weapon];
   const se = SENSORS[b.sensor];
-  if (!fr || !ar || !en || !wp || !se) return { errors: ["未知の装備が含まれています"], totals: null };
+  // ジェネレーター未指定（旧 build）は標準ジェネレーター扱いで cost/weight を加算しない（build.py と同じ互換ルール）。
+  const genGiven = Boolean(b.generator);
+  const gn = GENERATORS[b.generator ?? DEFAULT_GENERATOR];
+  if (!fr || !ar || !en || !wp || !se || !gn) return { errors: ["未知の装備が含まれています"], totals: null };
   const auxDefs = b.aux.map((a) => AUX[a]).filter((d) => d != null);
-  const weight = ar.weight + en.weight + wp.weight + se.weight + auxDefs.reduce((s, d) => s + d.weight, 0);
-  const cost = fr.cost + ar.cost + en.cost + wp.cost + se.cost + auxDefs.reduce((s, d) => s + d.cost, 0);
-  const power = wp.power_use + se.power_use + auxDefs.reduce((s, d) => s + d.power_use, 0);
+  const weight =
+    ar.weight + en.weight + wp.weight + se.weight + (genGiven ? gn.weight : 0) + auxDefs.reduce((s, d) => s + d.weight, 0);
+  const cost =
+    fr.cost + ar.cost + en.cost + wp.cost + se.cost + (genGiven ? gn.cost : 0) + auxDefs.reduce((s, d) => s + d.cost, 0);
+  const power = wp.power_use + se.power_use + gn.power_use + auxDefs.reduce((s, d) => s + d.power_use, 0);
   const errors: string[] = [];
   if (weight > fr.capacity) errors.push(`重量超過: 合計${weight} > 耐荷重${fr.capacity}`);
   if (cost > BUDGET) errors.push(`予算超過: 合計${cost} > 予算${BUDGET}`);

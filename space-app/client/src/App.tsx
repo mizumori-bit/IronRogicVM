@@ -8,15 +8,18 @@ import {
 ARMORS,
 AUX,
 AUX_EFFECT_LABELS,
+DEFAULT_GENERATOR,
 DISTS,
 ENGINES,
 FRAMES,
+GENERATORS,
 MOVE_STYLE_LABELS,
 MOVE_STYLES,
 RULES,
 SENSORS,
 SENSOR_NOTES,
 WEAPONS,
+auxCoolingMult,
 auxEnergyBonus,
 buildSummary,
 checkBuildLocal,
@@ -420,10 +423,16 @@ function CustomEditor({
   const fr = FRAMES[b.frame];
   const wp = WEAPONS[b.weapon];
   const energyBonus = auxEnergyBonus(b.aux);
+  const gen = GENERATORS[b.generator ?? DEFAULT_GENERATOR];
+  const coolingMult = auxCoolingMult(b.aux);
   const machine =
     fr && wp
       ? [
-          ["耐久（エネルギー）", energyBonus > 0 ? `${fr.durability + energyBonus}（+${energyBonus}）` : fr.durability],
+          ["体力", energyBonus > 0 ? `${fr.durability + energyBonus}（+${energyBonus}）` : fr.durability],
+          ["EN上限", gen?.en_max ?? "—"],
+          ["EN回復/tick", gen?.en_regen ?? "—"],
+          ["発射コスト倍率", gen ? `×${gen.fire_cost_mult}` : "—"],
+          ...(coolingMult > 1 ? [["冷却倍率", `×${coolingMult.toFixed(1)}`] as [string, string]] : []),
           ["装甲強度", ARMORS[b.armor]?.strength ?? "—"],
           ["最高速度", ENGINES[b.engine]?.max_speed ?? "—"],
           ["加速", ENGINES[b.engine]?.accel ?? "—"],
@@ -500,6 +509,18 @@ function CustomEditor({
             return `索敵${d.scan_range} 旋回${d.radar_turn} 電力${d.power_use} 重量${d.weight} コスト${d.cost}${note ? ` ・${note}` : ""}`;
           }}
           onChange={(v) => setB({ sensor: v })}
+        />
+        <SlotSelect
+          label="GENERATOR ジェネレーター"
+          value={b.generator ?? DEFAULT_GENERATOR}
+          options={Object.keys(GENERATORS)}
+          detail={(n) => {
+            const d = GENERATORS[n];
+            return d
+              ? `EN上限${d.en_max} 回復${d.en_regen}/tick 発射コスト×${d.fire_cost_mult} 重量${d.weight} コスト${d.cost}`
+              : "";
+          }}
+          onChange={(v) => setB({ generator: v })}
         />
       </div>
 
