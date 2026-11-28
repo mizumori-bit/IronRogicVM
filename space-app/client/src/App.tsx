@@ -19,6 +19,7 @@ RULES,
 SENSORS,
 SENSOR_NOTES,
 WEAPONS,
+WEAPON_NOTES,
 auxCoolingMult,
 auxEnergyBonus,
 buildSummary,
@@ -494,7 +495,9 @@ function CustomEditor({
           options={Object.keys(WEAPONS)}
           detail={(n) => {
             const d = WEAPONS[n];
-            return d ? `火力${d.firepower_max} 射程${d.range} 間隔${d.fire_interval} 貫通${d.pierce} 電力${d.power_use} コスト${d.cost}` : "";
+            if (!d) return "";
+            const note = WEAPON_NOTES[n];
+            return `火力${d.firepower_max} 射程${d.range} 間隔${d.fire_interval} 貫通${d.pierce} 電力${d.power_use} コスト${d.cost}${note ? ` ・${note}` : ""}`;
           }}
           onChange={(v) => setB({ weapon: v })}
         />
@@ -804,7 +807,12 @@ function OrdersEditor({ orders: o, onChange }: { orders: Orders; onChange: (o: O
             aria-label="ブースターの発動条件"
             value={o.aux?.booster ?? "both"}
             onChange={(e) =>
-              set({ aux: { booster: e.target.value as Orders["aux"]["booster"] } })
+              set({
+                aux: {
+                  booster: e.target.value as Orders["aux"]["booster"],
+                  emp: o.aux?.emp ?? "on",
+                },
+              })
             }
             className="mt-0.5 w-full bg-[var(--surface2)] px-2 py-2 text-sm font-bold text-[var(--text)]"
           >
@@ -814,9 +822,31 @@ function OrdersEditor({ orders: o, onChange }: { orders: Orders; onChange: (o: O
             <option value="both">both（追跡・後退の両方）</option>
           </select>
         </label>
+        <label className="block">
+          <span className="text-[11px] text-[var(--dim)]">EMP装置のパルス発動</span>
+          <select
+            aria-label="EMP装置のパルス発動"
+            value={o.aux?.emp ?? "on"}
+            onChange={(e) =>
+              set({
+                aux: {
+                  booster: o.aux?.booster ?? "both",
+                  emp: e.target.value as Orders["aux"]["emp"],
+                },
+              })
+            }
+            className="mt-0.5 w-full bg-[var(--surface2)] px-2 py-2 text-sm font-bold text-[var(--text)]"
+          >
+            <option value="on">on（間隔ごとに自動発動）</option>
+            <option value="off">off（発動しない）</option>
+          </select>
+        </label>
       </div>
       <p className="mt-1 text-[11px] text-[var(--dim)]">
         ブースターを積んでいない構成では発動しません。chase は敵を捕捉中で維持距離の上限より遠いとき、retreat は後退判断中に発動します。
+      </p>
+      <p className="mt-1 text-[11px] text-[var(--dim)]">
+        EMP装置を積んでいない構成では発動しません。on のとき300tickごとにパルスを放ち、範囲400以内の敵を45tick無力化します（索敵・発射不可）。
       </p>
       <p className="mt-1 text-[11px] text-[var(--dim)]">
         火力は機体の firepower_max で頭打ち。rev は orders の版番号（現在 {o.rev}）。

@@ -62,10 +62,14 @@ const ordersSchema = z.object({
     power_far: z.number().min(0.1).max(3.0),
     hold_when_energy_below_pct: z.number().min(0).max(50),
   }),
-  // aux キーが無い旧形式の orders は既定 both で補完する（orders_schema.json の default と同じ）
+  // aux キーが無い旧形式の orders は既定で補完する（orders_schema.json の default と同じ）。
+  // aux.emp が無い orders（Phase 5 以前）は "on" として読み込む。
   aux: z
-    .object({ booster: z.enum(["off", "chase", "retreat", "both"]).default("both") })
-    .default({ booster: "both" }),
+    .object({
+      booster: z.enum(["off", "chase", "retreat", "both"]).default("both"),
+      emp: z.enum(["on", "off"]).default("on"),
+    })
+    .default({ booster: "both", emp: "on" }),
 });
 
 const totalsSchema = z.object({
@@ -1235,7 +1239,7 @@ export const Actions = {
           power_far: 3.0,
           hold_when_energy_below_pct: 10,
         },
-        aux: { booster: "both" },
+        aux: { booster: "both", emp: "on" },
       };
       const claudeBuild: BuildSel = {
         frame: "標準フレーム",

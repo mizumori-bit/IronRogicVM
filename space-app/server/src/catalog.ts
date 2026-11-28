@@ -48,7 +48,7 @@ export interface Orders {
     power_far: number;
     hold_when_energy_below_pct: number;
   };
-  aux: { booster: BoosterMode };
+  aux: { booster: BoosterMode; emp: "on" | "off" };
 }
 
 interface FrameDef {
@@ -85,6 +85,8 @@ interface WeaponDef {
   fire_interval: number;
   gun_turn: number;
   pierce: number;
+  /** 誘導ミサイルのみ: 弾が毎tick敵方向へ曲がれる最大角度（度）。 */
+  homing_turn_rate?: number;
   weight: number;
   cost: number;
   power_use: number;
@@ -118,7 +120,8 @@ export type AuxEffect =
   | { energy_max_bonus: number }
   | { repair_per_tick: number; repair_round_cap: number }
   | { jam_scan_mult: Record<string, number> }
-  | { cooling_mult: number };
+  | { cooling_mult: number }
+  | { emp_interval: number; emp_duration: number; emp_range: number };
 
 interface AuxDef {
   weight: number;
@@ -170,6 +173,7 @@ export const EQUIPMENT: {
     中口径砲: { firepower_max: 2.0, spread: 2.0, bullet_speed: 20, range: 600, fire_interval: 12, gun_turn: 20, pierce: 0.1, weight: 15, cost: 20, power_use: 10 },
     大口径砲: { firepower_max: 3.0, spread: 3.0, bullet_speed: 18, range: 600, fire_interval: 20, gun_turn: 16, pierce: 0.3, weight: 25, cost: 35, power_use: 18 },
     長距離砲: { firepower_max: 2.0, spread: 0.5, bullet_speed: 24, range: 900, fire_interval: 16, gun_turn: 20, pierce: 0.2, weight: 18, cost: 30, power_use: 12 },
+    誘導ミサイル: { firepower_max: 2.0, spread: 0.0, bullet_speed: 16, range: 700, fire_interval: 16, gun_turn: 20, pierce: 0.1, homing_turn_rate: 3.0, weight: 14, cost: 28, power_use: 8 },
   },
   sensors: {
     簡易: { radar_turn: 45, scan_range: 400, weight: 2, cost: 0, power_use: 3 },
@@ -213,6 +217,12 @@ export const EQUIPMENT: {
       effect: { jam_scan_mult: { 簡易: 0.8, 標準: 0.8, 高性能: 0.9 } },
     },
     冷却装置: { weight: 5, cost: 12, power_use: 4, effect: { cooling_mult: 1.6 } },
+    EMP装置: {
+      weight: 6,
+      cost: 15,
+      power_use: 6,
+      effect: { emp_interval: 300, emp_duration: 45, emp_range: 400 },
+    },
   },
 };
 
@@ -241,16 +251,23 @@ export const ORDERS_DEFAULT: Orders = {
     power_far: 1.0,
     hold_when_energy_below_pct: 10,
   },
-  aux: { booster: "both" },
+  aux: { booster: "both", emp: "on" },
 };
 
 /**
  * 保存済み orders の既定補完。aux キーが無い旧形式（エンジン 0.2.0 以前）の
  * orders は aux.booster = "both"（orders_schema.json の default）として扱う。
+ * aux.emp が無い orders（Phase 5 以前）は "on"（orders_schema.json の default）として扱う。
  */
 export function withOrdersDefaults(o: Orders): Orders {
-  const raw = o as Orders & { aux?: Orders["aux"] };
-  return { ...o, aux: { booster: raw.aux?.booster ?? ORDERS_DEFAULT.aux.booster } };
+  const raw = o as Orders & { aux?: Partial<Orders["aux"]> };
+  return {
+    ...o,
+    aux: {
+      booster: raw.aux?.booster ?? ORDERS_DEFAULT.aux.booster,
+      emp: raw.aux?.emp ?? ORDERS_DEFAULT.aux.emp,
+    },
+  };
 }
 
 export interface BuildTotals {

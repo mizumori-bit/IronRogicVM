@@ -48,13 +48,19 @@ export const ENGINES: Record<
 };
 export const WEAPONS: Record<
   string,
-  { firepower_max: number; spread: number; bullet_speed: number; range: number; fire_interval: number; gun_turn: number; pierce: number; weight: number; cost: number; power_use: number }
+  { firepower_max: number; spread: number; bullet_speed: number; range: number; fire_interval: number; gun_turn: number; pierce: number; homing_turn_rate?: number; weight: number; cost: number; power_use: number }
 > = {
   機関砲: { firepower_max: 1.0, spread: 1.0, bullet_speed: 20, range: 500, fire_interval: 6, gun_turn: 24, pierce: 0, weight: 8, cost: 10, power_use: 5 },
   近接速射砲: { firepower_max: 0.7, spread: 2.5, bullet_speed: 22, range: 320, fire_interval: 4, gun_turn: 28, pierce: 0, weight: 6, cost: 8, power_use: 4 },
   中口径砲: { firepower_max: 2.0, spread: 2.0, bullet_speed: 20, range: 600, fire_interval: 12, gun_turn: 20, pierce: 0.1, weight: 15, cost: 20, power_use: 10 },
   大口径砲: { firepower_max: 3.0, spread: 3.0, bullet_speed: 18, range: 600, fire_interval: 20, gun_turn: 16, pierce: 0.3, weight: 25, cost: 35, power_use: 18 },
   長距離砲: { firepower_max: 2.0, spread: 0.5, bullet_speed: 24, range: 900, fire_interval: 16, gun_turn: 20, pierce: 0.2, weight: 18, cost: 30, power_use: 12 },
+  誘導ミサイル: { firepower_max: 2.0, spread: 0.0, bullet_speed: 16, range: 700, fire_interval: 16, gun_turn: 20, pierce: 0.1, homing_turn_rate: 3.0, weight: 14, cost: 28, power_use: 8 },
+};
+
+/** 武器の特性メモ（誘導ミサイルは敵を追尾する弾）。 */
+export const WEAPON_NOTES: Record<string, string> = {
+  誘導ミサイル: "敵を追尾する弾。毎tick最大3度曲がる",
 };
 export const SENSORS: Record<
   string,
@@ -97,7 +103,8 @@ export type AuxEffect =
   | { energy_max_bonus: number }
   | { repair_per_tick: number; repair_round_cap: number }
   | { jam_scan_mult: Record<string, number> }
-  | { cooling_mult: number };
+  | { cooling_mult: number }
+  | { emp_interval: number; emp_duration: number; emp_range: number };
 
 export const AUX: Record<
   string,
@@ -129,6 +136,12 @@ export const AUX: Record<
     effect: { jam_scan_mult: { 簡易: 0.8, 標準: 0.8, 高性能: 0.9 } },
   },
   冷却装置: { weight: 5, cost: 12, power_use: 4, effect: { cooling_mult: 1.6 } },
+  EMP装置: {
+    weight: 6,
+    cost: 15,
+    power_use: 6,
+    effect: { emp_interval: 300, emp_duration: 45, emp_range: 400 },
+  },
 };
 
 /** AUX セクションに出す効果の短い説明。 */
@@ -138,6 +151,7 @@ export const AUX_EFFECT_LABELS: Record<string, string> = {
   自己修復ユニット: "毎tick回復（上限20）",
   ジャマー: "相手の索敵範囲を減衰",
   冷却装置: "砲の熱の冷却速度×1.6（複数搭載で加算）",
+  EMP装置: "300tickごとにパルス。範囲400以内の敵を45tick無力化（索敵・発射不可）",
 };
 
 /** 追加装甲板などによる energy_max ボーナスの合算（エンジン build.py と同じ）。 */
