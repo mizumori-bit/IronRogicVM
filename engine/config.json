@@ -20,7 +20,7 @@
   "damage_bonus_per_power": 2.0,
   "gun_heat_base": 1.0,
   "gun_heat_per_power": 0.2,
-  "hit_energy_gain_per_power": 1.0,
+  "hit_energy_gain_per_power": 0.0,
   "wall_damage_speed_factor": 0.5,
   "wall_damage_offset": 1.0,
   "ram_damage": 0.6,
