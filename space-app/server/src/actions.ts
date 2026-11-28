@@ -114,6 +114,12 @@ const roundSchema = z.object({
   oppScore: z.number().min(0),
   myHp: z.number().min(0).max(100),
   oppHp: z.number().min(0).max(100),
+  // 戦績内訳（エンジン fight の space_record が出す発射数・命中数）。旧形式の
+  // ラウンドデータには無いので全て任意。無いラウンドは内訳を表示しない。
+  myShots: z.number().int().min(0).max(100000).optional(),
+  oppShots: z.number().int().min(0).max(100000).optional(),
+  myHits: z.number().int().min(0).max(100000).optional(),
+  oppHits: z.number().int().min(0).max(100000).optional(),
 });
 
 // tick ログ（IronRogicVM engine.py の _tick_record 形式そのまま）。
@@ -814,7 +820,7 @@ export const Actions = {
 
   beginBattle: defineAction({
     description:
-      "Muse（エージェント）用: 対戦相手が見つかり段取り（構成・戦闘AI・シードの交換）が済んだら呼ぶ。画面を戦闘画面へ遷移させる。rounds はVMで再生した結果のラウンド別データ。ticks はエンジンの全 tick ログ（{r,t,b:[{i,x,y,d,g,e,rd}],u:[{o,x,y,p}],ev?}）で、戦闘画面が tickFloat 補間再生する。量が多い場合は3 tickに1つへ間引いて tickStep=3 で渡す（上限9000フレーム）。ticksCompact は同じ tick ログのコンパクトな配列形式（{r,t,b:[[i,x,y,d,g,e,rd],...],u:[[o,x,y,p],...],ev?}）で、サーバー側で ticks 形式に展開して保存する。ticks と ticksCompact の両方が渡された場合は ticksCompact を優先する。myId は自機の bot id（b[].i、既定1）。arena/tps はエンジンログの arena / tps。",
+      "Muse（エージェント）用: 対戦相手が見つかり段取り（構成・戦闘AI・シードの交換）が済んだら呼ぶ。画面を戦闘画面へ遷移させる。rounds はVMで再生した結果のラウンド別データ（winner / myScore / oppScore / myHp / oppHp に加え、任意で発射数 myShots / oppShots と命中数 myHits / oppHits の戦績内訳を含められる。内訳はリプレイ詳細と戦闘画面の結果表示に使われる）。ticks はエンジンの全 tick ログ（{r,t,b:[{i,x,y,d,g,e,rd}],u:[{o,x,y,p}],ev?}）で、戦闘画面が tickFloat 補間再生する。量が多い場合は3 tickに1つへ間引いて tickStep=3 で渡す（上限9000フレーム）。ticksCompact は同じ tick ログのコンパクトな配列形式（{r,t,b:[[i,x,y,d,g,e,rd],...],u:[[o,x,y,p],...],ev?}）で、サーバー側で ticks 形式に展開して保存する。ticks と ticksCompact の両方が渡された場合は ticksCompact を優先する。myId は自機の bot id（b[].i、既定1）。arena/tps はエンジンログの arena / tps。",
     request: z.object({
       opponentName: z.string().trim().min(1).max(32),
       opponentRating: z.number().min(0).max(4000).nullable(),

@@ -67,6 +67,44 @@ function useCompleteBattle() {
   return { complete, recordMsg };
 }
 
+/* ラウンド別の戦績内訳（発射数・命中数）。内訳データを持つラウンドが
+   1つも無ければ何も出さない（旧形式の対戦データは従来表示のまま）。 */
+function RoundBreakdown({ battle }: { battle: Battle }) {
+  const has = battle.rounds.some(
+    (r) => r.myShots != null || r.oppShots != null || r.myHits != null || r.oppHits != null,
+  );
+  if (!has) return null;
+  const sum = (key: "myShots" | "oppShots" | "myHits" | "oppHits") =>
+    battle.rounds.reduce((s, r) => s + (r[key] ?? 0), 0);
+  return (
+    <div className="mono mt-3 text-[11px]">
+      <p className="text-xs font-bold tracking-widest text-[var(--dim)]">ラウンド別内訳（発射 / 命中）</p>
+      <ul className="mt-1 space-y-0.5">
+        {battle.rounds.map((r, i) => (
+          <li key={i} className="flex flex-wrap gap-x-3">
+            <span className="text-[var(--dim)]">R{i + 1}</span>
+            <span>
+              自機 {r.myShots ?? "—"} 発 / {r.myHits ?? "—"} 中
+            </span>
+            <span>
+              敵機 {r.oppShots ?? "—"} 発 / {r.oppHits ?? "—"} 中
+            </span>
+          </li>
+        ))}
+        <li className="flex flex-wrap gap-x-3 font-bold">
+          <span className="text-[var(--dim)]">合計</span>
+          <span>
+            自機 {sum("myShots")} 発 / {sum("myHits")} 中
+          </span>
+          <span>
+            敵機 {sum("oppShots")} 発 / {sum("oppHits")} 中
+          </span>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
 function ResultPanel({ battle }: { battle: Battle }) {
   const { complete, recordMsg } = useCompleteBattle();
   const totalMy = battle.rounds.reduce((s, r) => s + r.myScore, 0);
@@ -97,6 +135,7 @@ function ResultPanel({ battle }: { battle: Battle }) {
         <dt className="text-[var(--dim)]">ログハッシュ</dt>
         <dd className="break-all">{battle.logHash ? `${battle.logHash.slice(0, 16)}…` : "—"}</dd>
       </dl>
+      <RoundBreakdown battle={battle} />
       {recordMsg ? (
         <p className="mt-3 text-sm font-bold text-[var(--green)]">{recordMsg}</p>
       ) : (
@@ -146,6 +185,7 @@ function ReplayResultPanel({ battle, onExit }: { battle: Battle; onExit: () => v
         <dt className="text-[var(--dim)]">ログハッシュ</dt>
         <dd className="break-all">{battle.logHash ? `${battle.logHash.slice(0, 16)}…` : "—"}</dd>
       </dl>
+      <RoundBreakdown battle={battle} />
       <button
         type="button"
         onClick={onExit}

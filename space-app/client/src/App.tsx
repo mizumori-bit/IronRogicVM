@@ -1260,22 +1260,71 @@ function ReplayDetailModal({
               <div>
                 <p className="mono text-xs font-bold tracking-widest text-[var(--dim)]">ラウンド別</p>
                 <ul className="mt-1.5 space-y-2">
-                  {d.rounds.map((r, i) => (
-                    <li key={i} className="border border-[var(--border)] bg-[var(--surface2)] p-2.5">
-                      <p className="mono text-xs font-bold">
-                        ROUND {i + 1}:{" "}
-                        <span className={r.winner === "me" ? "text-[var(--green)]" : r.winner === "opp" ? "text-[var(--red)]" : ""}>
-                          {r.winner === "me" ? "WIN" : r.winner === "opp" ? "LOSE" : "DRAW"}
-                        </span>
-                        <span className="ml-2 font-normal text-[var(--dim)]">
-                          スコア {Math.round(r.myScore)} - {Math.round(r.oppScore)}
-                        </span>
-                      </p>
-                      <HpBar label="自機" pct={r.myHp} color="var(--green)" />
-                      <HpBar label="敵機" pct={r.oppHp} color="var(--red)" />
-                    </li>
-                  ))}
+                  {d.rounds.map((r, i) => {
+                    const hasBreakdown =
+                      r.myShots != null || r.oppShots != null || r.myHits != null || r.oppHits != null;
+                    return (
+                      <li key={i} className="border border-[var(--border)] bg-[var(--surface2)] p-2.5">
+                        <p className="mono text-xs font-bold">
+                          ROUND {i + 1}:{" "}
+                          <span className={r.winner === "me" ? "text-[var(--green)]" : r.winner === "opp" ? "text-[var(--red)]" : ""}>
+                            {r.winner === "me" ? "WIN" : r.winner === "opp" ? "LOSE" : "DRAW"}
+                          </span>
+                          <span className="ml-2 font-normal text-[var(--dim)]">
+                            スコア {Math.round(r.myScore)} - {Math.round(r.oppScore)}
+                          </span>
+                        </p>
+                        <HpBar label="自機" pct={r.myHp} color="var(--green)" />
+                        <HpBar label="敵機" pct={r.oppHp} color="var(--red)" />
+                        {hasBreakdown && (
+                          <dl className="mono mt-2 grid grid-cols-2 gap-x-4 gap-y-0.5 text-[11px]">
+                            {(r.myShots != null || r.oppShots != null) && (
+                              <>
+                                <dt className="text-[var(--dim)]">発射数（自/敵）</dt>
+                                <dd>
+                                  {r.myShots ?? "—"} / {r.oppShots ?? "—"}
+                                </dd>
+                              </>
+                            )}
+                            {(r.myHits != null || r.oppHits != null) && (
+                              <>
+                                <dt className="text-[var(--dim)]">命中数（自/敵）</dt>
+                                <dd>
+                                  {r.myHits ?? "—"} / {r.oppHits ?? "—"}
+                                  {r.myHits != null && r.myShots != null && r.myShots > 0 && (
+                                    <span className="text-[var(--dim)]">
+                                      {" "}
+                                      （自機命中率 {Math.round((r.myHits / r.myShots) * 100)}%）
+                                    </span>
+                                  )}
+                                </dd>
+                              </>
+                            )}
+                          </dl>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
+                {d.rounds.some(
+                  (r) => r.myShots != null || r.oppShots != null || r.myHits != null || r.oppHits != null,
+                ) && (
+                  <div className="mono mt-2 border border-[var(--border)] bg-[var(--surface2)] p-2.5 text-[11px]">
+                    <p className="text-xs font-bold">合計（全ラウンド）</p>
+                    <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-0.5">
+                      <dt className="text-[var(--dim)]">発射数（自/敵）</dt>
+                      <dd>
+                        {d.rounds.reduce((s, r) => s + (r.myShots ?? 0), 0)} /{" "}
+                        {d.rounds.reduce((s, r) => s + (r.oppShots ?? 0), 0)}
+                      </dd>
+                      <dt className="text-[var(--dim)]">命中数（自/敵）</dt>
+                      <dd>
+                        {d.rounds.reduce((s, r) => s + (r.myHits ?? 0), 0)} /{" "}
+                        {d.rounds.reduce((s, r) => s + (r.oppHits ?? 0), 0)}
+                      </dd>
+                    </dl>
+                  </div>
+                )}
               </div>
             )}
 
