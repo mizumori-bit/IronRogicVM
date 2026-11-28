@@ -52,7 +52,7 @@ def main(argv=None):
     print(f"{n1} vs {n2}  ({a.rounds} rounds, tps={a.tps}, seed={a.seed}, {time.time()-t0:.1f}s)")
     for r in result["rounds"]:
         w = {None: "draw", 1: n1, 2: n2}[r["winner"]]
-        print(f"  R{r['round']}: {r['end']:7s} {r['ticks']:5d} ticks  winner={w:20s} energy={r['energy']} score={r['scores']}")
+        print(f"  R{r['round']}: {r['end']:7s} {r['ticks']:5d} ticks  winner={w:20s} hp={r['hp']} en={r['energy']} score={r['scores']}")
     print(f"  total score: {result['scores']}  rounds won: {result['rounds_won']}")
     print(f"  winner: {({None: 'draw', 1: n1, 2: n2})[result['winner']]}")
     print(f"  log: {out}")

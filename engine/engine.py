@@ -69,8 +69,8 @@ class Observation:
     tick: int
     tps: int
     arena: tuple
-    me: dict            # x,y,direction,gun_direction,radar_direction,speed,energy,gun_heat + machine stats
-    scan: dict | None   # enemy seen this tick: x,y,direction,speed,energy,energy_max,distance
+    me: dict            # x,y,direction,gun_direction,radar_direction,speed,hp,hp_max,energy(EN),energy_max(EN最大),gun_heat + machine stats
+    scan: dict | None   # enemy seen this tick: x,y,direction,speed,hp,hp_max,energy(EN),energy_max,distance
     events: list        # dicts: {"type": hit_by_bullet|bullet_hit|hit_wall|hit_bot|..., ...}
 
 
@@ -85,7 +85,8 @@ class _Bot:
     gun: float = 0.0
     radar: float = 0.0
     speed: float = 0.0
-    energy: float = 0.0
+    hp: float = 0.0            # 体力。被弾でだけ減る。0以下でKO
+    energy: float = 0.0        # EN。発射・ブースターのコストを払う資源（毎tick回復）
     heat: float = 0.0
     cd: float = 0.0            # fire_interval cooldown (base ticks)
     alive: bool = True
@@ -142,10 +143,10 @@ class Engine:
         return d
 
     def _hurt(self, victim, attacker, raw, kind, arc=None, pierce=0.0):
-        """Apply armor, clamp to remaining energy, credit score. Returns effective damage."""
+        """Apply armor, clamp to remaining HP, credit score. Returns effective damage."""
         dmg = raw * self.armor_mult(victim, kind, arc, pierce)
-        dmg = min(dmg, victim.energy)
-        victim.energy -= dmg
+        dmg = min(dmg, victim.hp)
+        victim.hp -= dmg
         if attacker is not None:
             attacker.dmg_to[kind] = attacker.dmg_to.get(kind, 0.0) + dmg
             self._last_hitter[victim.idx] = (attacker.idx, kind)
@@ -158,7 +159,8 @@ class Engine:
         bots = []
         for i, (spec, m) in enumerate(zip(self.specs, self.machines)):
             b = _Bot(i, spec.get("name", f"bot{i+1}"), m)
-            b.energy = m["energy_max"]
+            b.hp = m["energy_max"]        # 機体キー energy_max = HP最大（旧名）
+            b.energy = m["en_max"]
             b.heat = P["initial_gun_heat"] if m["gun_heat_model"] == "legacy" else 0.0
             b.sc = {"bullet_damage": 0.0, "ram_damage": 0.0, "survival": 0.0,
                     "last_survivor": 0.0, "bullet_kill_bonus": 0.0, "ram_kill_bonus": 0.0}
@@ -180,11 +182,14 @@ class Engine:
 
     def _observation(self, rnd, tick, b, other):
         me = {"x": b.x, "y": b.y, "direction": b.body, "gun_direction": b.gun,
-              "radar_direction": b.radar, "speed": b.speed, "energy": b.energy,
+              "radar_direction": b.radar, "speed": b.speed,
               "gun_heat": b.heat, "fire_cooldown": b.cd,
               "shot_speed": self.bullet_speed(b.m, b.m["firepower_max"]),
               **boosted(b.m, b.boost["left"] > 0),
-              "booster_active": b.boost["left"] > 0, "booster_cooldown": b.boost["cd"]}
+              "booster_active": b.boost["left"] > 0, "booster_cooldown": b.boost["cd"],
+              # 機体キー energy_max(=HP最大) を上書きするため、必ず展開の後ろに置く
+              "hp": b.hp, "hp_max": b.m["energy_max"],
+              "energy": b.energy, "energy_max": b.m["en_max"]}     # energy 系は EN
         return Observation(rnd, tick, self.tps, tuple(self.P["arena"]), me, b.scan, list(b.events))
 
     def _play_round(self, rnd, rng, ticks_out):
@@ -210,10 +215,11 @@ class Engine:
             # 2. fire (uses start-of-tick gun angle/position)
             for b, it in zip(bots, intents):
                 p = min(max(float(it.fire), 0.0), b.m["firepower_max"])
-                if p >= P["min_power"] and b.alive and b.heat <= 0 and b.cd <= 0 and b.energy >= p:
-                    b.energy -= p
+                if p >= P["min_power"] and b.alive and b.heat <= 0 and b.cd <= 0 \
+                        and b.energy >= p * b.m["fire_cost_mult"]:
+                    b.energy -= p * b.m["fire_cost_mult"]
                     if b.m["gun_heat_model"] == "legacy":
-                        b.heat = P["gun_heat_base"] + P["gun_heat_per_power"] * p
+                        b.heat = (P["gun_heat_base"] + P["gun_heat_per_power"] * p) * b.m.get("heat_mult", 1.0)
                     b.cd = b.m["fire_interval"]      # slower of heat / interval governs
                     sp = b.m["spread"]
                     d = norm360(b.gun + spread_rng.uniform(-sp, sp)) if sp > 0 else b.gun
@@ -233,7 +239,7 @@ class Engine:
                     raw = self.bullet_damage(bl["p"])
                     eff = self._hurt(tgt, sh, raw, "bullet", self.hit_arc(tgt, bl["dir"]), sh.m["pierce"])
                     self._stats["hits"][sh.idx] += 1
-                    sh.energy = min(sh.m["energy_max"], sh.energy + P["hit_energy_gain_per_power"] * bl["p"])
+                    sh.energy = min(sh.m["en_max"], sh.energy + P["hit_energy_gain_per_power"] * bl["p"])
                     tgt.events.append({"type": "hit_by_bullet", "power": bl["p"], "damage": eff,
                                        "direction": bl["dir"], "owner": bl["o"]})
                     sh.events.append({"type": "bullet_hit", "power": bl["p"], "damage": eff})
@@ -291,9 +297,11 @@ class Engine:
                         eff = self._hurt(x, y, P["ram_damage"], "ram")
                         x.events.append({"type": "hit_bot", "damage": eff})
                         x.speed = 0.0
-            # 5. cooling + radar scan
+            # 5. cooling + EN regen + radar scan
             for b, orad in zip(bots, old_radar):
-                b.heat = max(0.0, b.heat - P["cooling_rate"] * dt)
+                b.heat = max(0.0, b.heat - P["cooling_rate"] * b.m["cooling_mult"] * dt)
+                if b.alive:
+                    b.energy = min(b.m["en_max"], b.energy + b.m["en_regen"] * dt)
                 b.cd = max(0.0, b.cd - dt)
             for b, orad in zip(bots, old_radar):
                 o = bots[1 - b.idx]
@@ -309,23 +317,24 @@ class Engine:
                 inside = (-w <= rel <= sweep + w) if sweep >= 0 else (sweep - w <= rel <= w)
                 if inside or b.m.get("scan_arc_free"):    # 受動センサー: 掃引範囲を問わず距離のみで検出
                     b.scan = {"x": o.x, "y": o.y, "direction": o.body, "speed": o.speed,
-                              "energy": o.energy, "energy_max": o.m["energy_max"], "distance": dist,
+                              "hp": o.hp, "hp_max": o.m["energy_max"],
+                              "energy": o.energy, "energy_max": o.m["en_max"], "distance": dist,
                               "radius": Ro}
                     self._stats["scan_ticks"][b.idx] += 1
                     b.events.append({"type": "scanned_bot", **b.scan})
             # 5b. 自己修復（生存中のみ。ラウンド総量上限あり）
             for b in bots:
-                if b.alive and b.energy > 1e-9:
-                    amt = repair_amount(b.m, b.energy, b.repaired, dt)
+                if b.alive and b.hp > 1e-9:
+                    amt = repair_amount(b.m, b.hp, b.repaired, dt)
                     if amt > 0:
-                        b.energy += amt
+                        b.hp += amt
                         b.repaired += amt
                         self._ev.append({"type": "repair", "bot": b.idx + 1, "amount": round(amt, 4)})
             # 6. deaths
-            dead_now = [b for b in bots if b.alive and b.energy <= 1e-9]
+            dead_now = [b for b in bots if b.alive and b.hp <= 1e-9]
             for b in dead_now:
                 b.alive = False
-                b.energy = 0.0
+                b.hp = 0.0
             ticks_out.append(self._tick_record(rnd, tick, bots, bullets))
             if dead_now:
                 end_reason = "ko"
@@ -345,8 +354,8 @@ class Engine:
         alive = [b for b in bots if b.alive]
         if len(alive) == 1:
             winner = alive[0]
-        elif len(alive) == 2 and bots[0].energy != bots[1].energy:   # timeout: more energy wins
-            winner = max(bots, key=lambda b: b.energy)
+        elif len(alive) == 2 and bots[0].hp != bots[1].hp:   # timeout: more HP wins
+            winner = max(bots, key=lambda b: b.hp)
         if winner is not None:
             winner.sc["last_survivor"] = S["last_survivor_per_enemy"]
         # kill bonuses: credited to whoever landed the final damage
@@ -365,8 +374,8 @@ class Engine:
     def _tick_record(self, rnd, tick, bots, bullets):
         rec = {"r": rnd, "t": tick,
                "b": [{"i": b.idx + 1, "x": round(b.x, 1), "y": round(b.y, 1),
-                      "d": round(b.body, 1), "g": round(b.gun, 1), "e": round(b.energy, 1),
-                      "rd": round(b.radar, 1)} for b in reversed(bots)],
+                      "d": round(b.body, 1), "g": round(b.gun, 1), "e": round(b.hp, 1),   # "e" は HP（Space のHPバー用）。ENは "en"
+                      "en": round(b.energy, 1), "rd": round(b.radar, 1)} for b in reversed(bots)],
                "u": [{"o": bl["o"] + 1, "x": round(bl["x"], 1), "y": round(bl["y"], 1), "p": bl["p"]}
                      for bl in bullets]}
         if self._ev:
@@ -393,7 +402,8 @@ class Engine:
                     totals[b.idx][k] += v
             round_results.append({"round": rnd, "ticks": n, "end": reason,
                                   "winner": None if winner is None else winner.idx + 1,
-                                  "energy": [round(b.energy, 2) for b in bots],
+                                  "hp": [round(b.hp, 2) for b in bots],
+                                  "energy": [round(b.energy, 2) for b in bots],     # 終了時のEN
                                   "shots": self._stats["shots"], "hits": self._stats["hits"],
                                   "scan_ticks": self._stats["scan_ticks"],
                                   "scores": [round(sum(b.sc.values()), 2) for b in bots]})

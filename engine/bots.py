@@ -180,7 +180,7 @@ class RefAIBot:
         if obs.scan:
             s = obs.scan
             self.enemy = {"radius": s.get("radius", self.R), "x": s["x"], "y": s["y"], "direction": s["direction"], "speed": s["speed"],
-                          "energy": s["energy"], "energy_max": s["energy_max"], "turn": tick}
+                          "hp": s["hp"], "hp_max": s["hp_max"], "turn": tick}
         fresh = self.enemy is not None and tick - self.enemy["turn"] <= 12 * k
         P = self.cfg
         if not fresh:
@@ -199,10 +199,10 @@ class RefAIBot:
         if self.ai:
             cutoff = tick - DAMAGE_WINDOW * k
             self.damage_events = [d for d in self.damage_events if d[0] > cutoff]
-            pct = 100.0 / me["energy_max"]       # AI thresholds are on a 0..100 scale
+            pct = 100.0 / me["hp_max"]       # AI thresholds are on a 0..100 scale (HP based)
             dec = self.ai.decide(Situation(
-                own_energy=me["energy"] * pct,
-                enemy_energy=self.enemy["energy"] * 100.0 / self.enemy["energy_max"],
+                own_energy=me["hp"] * pct,
+                enemy_energy=self.enemy["hp"] * 100.0 / self.enemy["hp_max"],
                 distance=dist,
                 recent_damage=sum(d for _, d in self.damage_events) * pct,
                 firepower=fp,
@@ -213,7 +213,7 @@ class RefAIBot:
             style, radar_mode = dec.movement_style, dec.radar_mode
         else:
             f = self.fixed
-            retreating = me["energy"] * 100.0 / me["energy_max"] <= f["retreat_energy"]
+            retreating = me["hp"] * 100.0 / me["hp_max"] <= f["retreat_energy"]
             aggression, target_distance = f["aggression"], f["preferred_distance"]
             style, radar_mode = f["movement_style"], f["radar_mode"]
 
@@ -223,7 +223,7 @@ class RefAIBot:
         tol = math.degrees(math.atan2(max(self.enemy.get("radius", self.R), 1.0), max(dist, 1.0))) + 1.0
         if (abs(gb) <= tol and me["gun_heat"] <= 0 and me["fire_cooldown"] <= 0
                 and dist <= me["range"] and me["energy"] > 1.0):
-            power = min(fp, me["energy"] - 0.1)
+            power = min(fp, me["energy"] / me["fire_cost_mult"] - 0.1)
             if power >= 0.1:
                 it.fire = power
         # radar

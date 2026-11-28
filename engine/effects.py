@@ -5,7 +5,8 @@
 装備名による分岐は持たない（効果キーの有無で動く）。
 
 effect キー（equipment.json）:
-  energy_max_bonus                       energy_max への加算（build時）
+  energy_max_bonus                       HP最大(energy_max)への加算（build時）
+  cooling_mult                           熱の冷却速度の倍率（複数搭載は 1+Σ(mult-1) で合算。build時に machine["cooling_mult"]へ）
   repair_per_tick, repair_round_cap      毎tick回復量（30TPS基準）と1ラウンドの総回復上限
   booster_speed_mult, booster_accel_mult, booster_duration, booster_cooldown, booster_energy_cost
   jam_scan_mult                          {スキャン側センサー名: 倍率}
@@ -19,12 +20,14 @@ BOOST_KEYS = ("max_speed", "accel", "decel")
 
 def collect_aux_effects(aux_defs):
     """aux 定義（equipment.json の aux 項目）のリスト -> 集約した効果 dict。"""
-    fx = {"energy_max_bonus": 0.0, "repair": None, "booster": None, "jam_scan_mult": None}
+    fx = {"energy_max_bonus": 0.0, "cooling_bonus": 0.0, "repair": None, "booster": None, "jam_scan_mult": None}
     for d in aux_defs:
         e = d.get("effect")
         if not isinstance(e, dict):
             continue
         fx["energy_max_bonus"] += float(e.get("energy_max_bonus", 0.0))
+        if "cooling_mult" in e:
+            fx["cooling_bonus"] += float(e["cooling_mult"]) - 1.0
         if "repair_per_tick" in e:
             r = fx["repair"] or {"per_tick": 0.0, "round_cap": 0.0}
             r["per_tick"] += float(e["repair_per_tick"])
@@ -69,7 +72,7 @@ def boosted(m, active):
 
 
 def booster_try_activate(m, state, energy):
-    """発動可否。state: {"left","cd"}。可なら消費エネルギーを返し state を更新、不可なら None。"""
+    """発動可否（energy は現在EN）。state: {"left","cd"}。可なら消費エネルギーを返し state を更新、不可なら None。"""
     b = aux_fx(m).get("booster")
     if not b or state["left"] > 0 or state["cd"] > 0 or energy < b["energy_cost"]:
         return None
@@ -94,7 +97,7 @@ def booster_advance(m, state, dt):
 
 
 def repair_amount(m, energy, repaired, dt):
-    """この tick の自己修復量（energy_max・ラウンド総量上限でクリップ）。"""
+    """この tick の自己修復量（HP最大・ラウンド総量上限でクリップ）。引数 energy は現在HP。"""
     r = aux_fx(m).get("repair")
     if not r:
         return 0.0

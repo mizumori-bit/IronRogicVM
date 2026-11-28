@@ -99,7 +99,7 @@ m0 = mk(aux=[])
 check("6a 追加装甲板: energy_max +15", mk(aux=["追加装甲板"])["energy_max"] == m0["energy_max"] + 15,
       f"{m0['energy_max']}->{mk(aux=['追加装甲板'])['energy_max']}")
 check("6a2 aux無しの機体に aux_fx は付かない（後方互換）", "aux_fx" not in m0)
-check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.2.0")
+check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.3.0")
 old = dict(load(P("a.json"))); old.pop("engine_version"); dump(old, P("old.json"))
 rc, o, err = cli("fight", P("old.json"), P("b.json"))
 check("6b2 旧パッケージ(フィールド無し)との対戦は警告のみで続行", rc == 0 and "engine_version 不一致" in err and "0.1.0" in err and "warnings" in json.loads(o))
@@ -153,8 +153,8 @@ _, lb = run_ticks(selB, sel(), Boost(True), Idle(), 500, (100, 100), (1100, 700)
 on, off = [t for t, _ in evs(lb, "booster_on")], [t for t, _ in evs(lb, "booster_off")]
 check("6d2 発動イベントが記録され持続60tick", len(on) >= 1 and len(off) >= 1 and off[0] - on[0] + 1 == 60, f"on={on} off={off}")
 check("6d3 終了後300tickは再発動せず、明けた次のtickで再発動", len(on) >= 2 and on[1] - off[0] == 301, f"on={on} off={off}")
-e1 = next(b for b in lb["ticks"][0]["b"] if b["i"] == 1)["e"]
-check("6d4 発動コストで energy -1", abs(e1 - (mb["energy_max"] - 1)) < 0.06, f"e={e1}")
+e1 = next(b for b in lb["ticks"][0]["b"] if b["i"] == 1)["en"]
+check("6d4 発動コストで EN -1（その tick の回復 +en_regen 込み）", abs(e1 - (mb["en_max"] - 1 + mb["en_regen"])) < 0.06, f"en={e1}")
 def peak(log):
     pos = [next(b for b in r["b"] if b["i"] == 1) for r in log["ticks"]]
     return max(math.hypot(pos[k+1]["x"] - pos[k]["x"], pos[k+1]["y"] - pos[k]["y"]) for k in range(len(pos) - 1))
@@ -204,6 +204,120 @@ class Back:
 r_b, _ = run_ticks(sel(sensor="受動"), sel(), Back(), Idle(), 60, (600, 300), (300, 300))
 check("7e 受動センサーは敵が背後でも距離内なら検出", scans(r_b) > 0, str(scans(r_b)))
 check("7f 既存センサーの検出は従来どおり（標準は走査で距離500を捕捉）", scans(r_n) > 0 and scans(r_j) == 0)
+
+# ===================================================== VM8: HP/EN分離・ジェネレーター・冷却装置
+class OneShot:                     # (tx,ty) へ向け、狙いが合ったら power で1発だけ撃つ
+    def __init__(self, tx, ty, power=1.0): self.t, self.p, self.done = (tx, ty), power, False
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me = obs.me
+        gb = norm180(dir_to(me["x"], me["y"], *self.t) - me["gun_direction"])
+        f = 0.0
+        if abs(gb) < 1.0 and not self.done and me["fire_cooldown"] <= 0:
+            f, self.done = self.p, True
+        return Intent(gun_turn_rate=gb, fire=f)
+class Burst(Aimer):
+    pass
+series = lambda log, i, k: [next(b for b in r["b"] if b["i"] == i)[k] for r in log["ticks"]]
+mG = mk(aux=[])
+GEN = eq_["generators"]
+check("8-0 generators 仕様値", GEN["標準ジェネレーター"] == {"en_max": 50, "en_regen": 0.08, "fire_cost_mult": 1.0, "weight": 8, "cost": 10, "power_use": 0}
+      and GEN["大容量ジェネレーター"]["en_max"] == 100 and GEN["大容量ジェネレーター"]["en_regen"] == 0.05
+      and GEN["高効率ジェネレーター"]["fire_cost_mult"] == 0.55 and GEN["急速回復ジェネレーター"]["en_regen"] == 0.32
+      and GEN["急速回復ジェネレーター"]["en_max"] == 35)
+
+# (a) 被弾でHPだけ減りENは減らない（被弾側＝撃たない Idle の A）
+_, la = run_ticks(sel(), sel(), Idle(), Aimer(), 150, (300, 300), (700, 300))
+hpA, enA = series(la, 1, "e"), series(la, 1, "en")
+check("8a 被弾でHPだけ減り、ENは満タンのまま", hpA[-1] < hpA[0] and min(enA) == max(enA) == mG["en_max"],
+      f"hp {hpA[0]}->{hpA[-1]} en {min(enA)}..{max(enA)}")
+# 命中で撃った側のENが回収され、上限を超えない
+enB = series(la, 2, "en")
+check("8a2 命中回収後もEN上限(en_max)を超えない", max(enB) <= mG["en_max"] + 1e-9, f"max={max(enB)}")
+
+# (b) 発射でENだけ減りHPは減らない（的は当たらない位置）
+selBig = sel(weapon="大口径砲")
+mBig = mk(weapon="大口径砲", aux=[])
+_, lb2 = run_ticks(sel(), selBig, Idle(), OneShot(300, 700, 3.0), 120, (300, 100), (700, 300))
+hpB, enB2 = series(lb2, 2, "e"), series(lb2, 2, "en")
+check("8b 発射でENだけ減り（-威力）、HPは不変", min(enB2) < mBig["en_max"] - 1.5 and len(set(hpB)) == 1 and hpB[0] == mBig["energy_max"],
+      f"en_min={min(enB2)} hp={set(hpB)}")
+
+# (c) EN回復と上限
+tshot = next(i for i in range(1, len(enB2)) if enB2[i] < enB2[i - 1])
+drop = enB2[tshot - 1] - enB2[tshot]
+rec = enB2[tshot + 10] - enB2[tshot]
+check("8c EN回復: 毎tick +en_regen（10tickで+1.5）", abs(rec - 10 * mBig["en_regen"]) < 0.15 and abs(drop - (3.0 - mBig["en_regen"])) < 0.15,
+      f"drop={drop:.2f} rec10={rec:.2f}")
+check("8c2 EN回復は上限で止まる（最終=en_max、超えない）", max(enB2) == mBig["en_max"] == enB2[-1], f"max={max(enB2)} last={enB2[-1]}")
+mQ = mk(generator="急速回復ジェネレーター", aux=[]) if False else build_machine({**base_sel, "generator": "急速回復ジェネレーター", "aux": []}, eq_, cfg_)["machine"]
+check("8c3 ジェネレーター差がmachineに反映（急速: en_max35/regen0.32、大容量: 100/0.05）",
+      mQ["en_max"] == 35 and mQ["en_regen"] == 0.32
+      and build_machine({**base_sel, "generator": "大容量ジェネレーター", "aux": []}, eq_, cfg_)["machine"]["en_max"] == 100)
+_, lq = run_ticks(sel(), sel(weapon="大口径砲", generator="急速回復ジェネレーター"), Idle(), OneShot(300, 700, 3.0), 120, (300, 100), (700, 300))
+eq_q = series(lq, 2, "en"); tq = next(i for i in range(1, len(eq_q)) if eq_q[i] < eq_q[i - 1])
+check("8c4 急速回復は5tickで+1.6（上限35に達する前）", abs((eq_q[tq + 5] - eq_q[tq]) - 1.6) < 0.15, f"{eq_q[tq + 5] - eq_q[tq]:.2f}")
+
+# (d) 高効率: 発射コスト = 威力×0.7
+_, ld = run_ticks(sel(), sel(weapon="大口径砲", generator="高効率ジェネレーター"), Idle(), OneShot(300, 700, 3.0), 120, (300, 100), (700, 300))
+ed = series(ld, 2, "en"); td_ = next(i for i in range(1, len(ed)) if ed[i] < ed[i - 1])
+mE = build_machine({**base_sel, "weapon": "大口径砲", "generator": "高効率ジェネレーター", "aux": []}, eq_, cfg_)["machine"]
+d_eff = ed[td_ - 1] - ed[td_]
+check("8d 高効率: 発射でEN消費 3.0×0.55=1.65（標準は3.0）", mE["fire_cost_mult"] == 0.55 and abs(d_eff - (1.65 - mE["en_regen"])) < 0.15
+      and d_eff < drop - 0.5, f"eff_drop={d_eff:.2f} std_drop={drop:.2f}")
+# ブースターのコストは倍率が掛からない（高効率でも -1）
+_, ldb = run_ticks(sel("ブースター", generator="高効率ジェネレーター"), sel(), Boost(True), Idle(), 5, (100, 100), (1100, 700))
+check("8d2 ブースター発動コストに mult は掛からない（EN -1）", abs(series(ldb, 1, "en")[0] - (50 - 1 + 0.10)) < 0.06, str(series(ldb, 1, "en")[0]))
+
+# (e) 冷却装置で熱ゲートが短くなる（熱は legacy 機体のみ。直指定machineで比較）
+mc = lambda *aux: build_machine({**base_sel, "aux": list(aux)}, eq_, cfg_)["machine"]
+check("8e 冷却装置: cooling_mult 1.6、2個で 1+0.6+0.6=2.2（合算）、無しは1.0",
+      mc("冷却装置")["cooling_mult"] == 1.6 and abs(mc("冷却装置", "冷却装置")["cooling_mult"] - 2.2) < 1e-9 and mc()["cooling_mult"] == 1.0)
+def legacy_shots(cm):
+    legacy = {"name": "L", "machine": {"firepower_max": 1.0, "cooling_mult": cm}, "initial_position": {"x": 700, "y": 300, "direction": 90}}
+    tgt = {"name": "T", "machine": {}, "initial_position": {"x": 300, "y": 700, "direction": 90}}
+    cfg = copy.deepcopy(cfg_); cfg["physics"]["round_max_seconds"] = 300 / 30
+    res, lg = Engine(cfg, [tgt, legacy], [Idle(), Aimer()], seed=1, tps=30, rounds=1).run()
+    return res["rounds"][0]["shots"][1]
+s1, s16 = legacy_shots(1.0), legacy_shots(1.6)
+check("8e2 熱ゲート: 冷却1.6倍の方が同じ時間で多く撃てる（熱1.2→12tick vs 7.5tick）", s16 > s1 and s1 >= 20, f"shots {s1} -> {s16}")
+
+# (f) generator キー無しの既存buildは標準ジェネレーターで通る
+r_nog = build_machine(base_sel, eq_, cfg_)
+r_std = build_machine({**base_sel, "generator": "標準ジェネレーター"}, eq_, cfg_)
+check("8f generatorキー無し = 標準ジェネレーター（machine同一、cost/weightは互換で無償、selectionに補完）",
+      r_nog["ok"] and r_std["ok"] and {k: v for k, v in r_nog["machine"].items() if k not in ("cost", "weight")} == {k: v for k, v in r_std["machine"].items() if k not in ("cost", "weight")}
+      and "generator" not in r_nog["selection"] and r_std["totals"]["cost"] == r_nog["totals"]["cost"] + 10 and r_std["totals"]["weight"] == r_nog["totals"]["weight"] + 8, str(r_nog["errors"]))
+import glob
+pk_old = [f for f in glob.glob(os.path.join(HERE, "..", "play", "*.json")) if isinstance(load(f), dict) and isinstance(load(f).get("build"), dict)]
+check("8f1 既存の play/*.json の build が全て新エンジンで構築可（予算超過にならない）",
+      all(build_machine(load(f)["build"], eq_, cfg_)["ok"] for f in pk_old), f"{len(pk_old)}件")
+check("8f2 既存examplesのbuildがgeneratorキー無しで検証を通る・旧packageも対戦可",
+      all(build_machine(load(ex(f))["build"] if "build" in load(ex(f)) else load(ex(f)), eq_, cfg_)["ok"] for f in ("build_striker.json", "build_bulwark.json")))
+check("8f3 未知のgeneratorは拒否", not build_machine({**base_sel, "generator": "存在しない"}, eq_, cfg_)["ok"])
+check("8f4 旧形式（machine直指定でHP/EN未指定）も動く", legacy_shots(1.0) > 0)
+
+# (g) タイムアウトはHP残量で決まる（ENが多くてもHPが少なければ負け）
+r_g, lg_ = run_ticks(sel(generator="大容量ジェネレーター"), sel(), Idle(), Aimer(), 150, (300, 300), (700, 300))
+rr = r_g["rounds"][0]
+check("8g タイムアウト: HPが多い側が勝つ（ENが多い側ではない）",
+      rr["end"] == "timeout" and rr["hp"][1] > rr["hp"][0] and rr["energy"][0] > rr["energy"][1] and rr["winner"] == 2,
+      f"hp={rr['hp']} en={rr['energy']} winner={rr['winner']}")
+# 観測の公開項目
+class Peek:
+    def __init__(self): self.me = self.scan = None
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        self.me = obs.me
+        if obs.scan: self.scan = obs.scan
+        return Intent(radar_turn_rate=1e9)
+pk_ = Peek()
+run_ticks(sel(), sel(), pk_, Idle(), 60, (300, 300), (500, 300))
+check("8h 観測: me に hp/hp_max/energy/energy_max、scan に hp/hp_max",
+      all(k in pk_.me for k in ("hp", "hp_max", "energy", "energy_max")) and pk_.me["energy_max"] == 50 and pk_.me["hp_max"] == mG["energy_max"]
+      and pk_.scan and "hp" in pk_.scan and "hp_max" in pk_.scan, f"me={sorted(pk_.me)} scan={pk_.scan}")
+# 追加装甲板 +15 は hp_max へ
+check("8i 追加装甲板 +15 は hp_max（ENは不変）", mk(aux=["追加装甲板"])["en_max"] == mG["en_max"] and mk(aux=["追加装甲板"])["energy_max"] == mG["energy_max"] + 15)
 
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)

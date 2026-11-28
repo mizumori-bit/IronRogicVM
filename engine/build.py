@@ -4,7 +4,7 @@ Order: build (this module) -> machine stats -> battle AI -> battle.
 All numbers come from equipment.json / config.json["build"].
 
 selection = {"frame","armor","armor_distribution"(optional),"engine","weapon",
-             "sensor","aux":[...], "budget"(optional)}
+             "sensor","generator"(optional, 既定=標準ジェネレーター),"aux":[...], "budget"(optional)}
 """
 import json
 import os
@@ -41,6 +41,10 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
             errors.append(f"{key}: 未知の装備 {name!r}（選択肢: {', '.join(equip[table])}）")
         else:
             picks[key] = equip[table][name]
+    gen_given = bool(selection.get("generator"))
+    gen_name = selection.get("generator") or equip.get("default_generator", "標準ジェネレーター")   # 未指定=標準（後方互換）
+    if gen_name not in equip["generators"]:
+        errors.append(f"generator: 未知の装備 {gen_name!r}（選択肢: {', '.join(equip['generators'])}）")
     dist_name = selection.get("armor_distribution") or equip["default_armor_distribution"]
     if dist_name not in equip["armor_distributions"]:
         errors.append(f"armor_distribution: 未知の配分 {dist_name!r}")
@@ -53,9 +57,12 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
 
     fr, ar, en, wp, se = (picks[k] for k, _ in CATS)
     auxs = [equip["aux"][a] for a in aux_names]
-    weight = ar["weight"] + en["weight"] + wp["weight"] + se["weight"] + sum(a["weight"] for a in auxs)
-    cost = fr["cost"] + ar["cost"] + en["cost"] + wp["cost"] + se["cost"] + sum(a["cost"] for a in auxs)
-    power_use = wp["power_use"] + se["power_use"] + sum(a["power_use"] for a in auxs)
+    gn = equip["generators"][gen_name]
+    weight = ar["weight"] + en["weight"] + wp["weight"] + se["weight"] + (gn["weight"] if gen_given else 0) + sum(a["weight"] for a in auxs)
+    # 後方互換: generator 省略（旧build）は標準ジェネレーターを無償・無重量で付ける（既存パッケージが予算・重量超過で落ちないように）。
+    # 明示指定した場合は仕様どおり cost と weight を払う。
+    cost = fr["cost"] + ar["cost"] + en["cost"] + wp["cost"] + se["cost"] + (gn["cost"] if gen_given else 0) + sum(a["cost"] for a in auxs)
+    power_use = wp["power_use"] + se["power_use"] + gn["power_use"] + sum(a["power_use"] for a in auxs)
     totals = {"weight": weight, "capacity": fr["capacity"], "cost": cost, "budget": budget,
               "aux_count": len(aux_names), "aux_slots": fr["aux_slots"],
               "power_use": power_use, "power_out": en["power_out"]}
@@ -72,7 +79,10 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
         d = equip["armor_distributions"][dist_name]
         fx = collect_aux_effects(auxs)
         machine = {
-            "energy_max": fr["durability"] + fx["energy_max_bonus"], "radius": fr["radius"],
+            # HP最大（機体キー名 energy_max は旧仕様の名残。エンジン内では HP最大として扱う）
+            "energy_max": fr["durability"] + fx["energy_max_bonus"],
+            "en_max": gn["en_max"], "en_regen": gn["en_regen"], "fire_cost_mult": gn["fire_cost_mult"],
+            "cooling_mult": 1.0 + fx["cooling_bonus"], "radius": fr["radius"],
             "armor_strength": ar["strength"],
             "armor_dist": {"front": d["front"], "side": d["side"], "rear": d["rear"]},
             "max_speed": en["max_speed"], "accel": en["accel"],
@@ -81,17 +91,18 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
             "firepower_max": wp["firepower_max"], "spread": wp["spread"],
             "bullet_speed": wp["bullet_speed"], "range": wp["range"],
             "fire_interval": wp["fire_interval"], "gun_turn_rate": wp["gun_turn"],
+            "heat_mult": float(wp.get("heat_mult", 1.0)),
             "pierce": wp["pierce"],
             "radar_turn_rate": se["radar_turn"], "scan_range": se["scan_range"],
-            "gun_heat_model": "none",   # build weapons are paced by fire_interval only
+            "gun_heat_model": "legacy",   # build weapons are paced by fire_interval and gun heat (Phase 4)
             "weight": weight, "cost": cost, "power_use": power_use, "power_out": en["power_out"],
             "sensor": selection["sensor"],
             "scan_arc_free": bool(se.get("arc_free", False)),
         }
-        if any(v for k, v in fx.items() if k != "energy_max_bonus"):
+        if any(v for k, v in fx.items() if k not in ("energy_max_bonus", "cooling_bonus")):
             machine["aux_fx"] = fx     # 戦闘中効果（effects.py）。aux 無しの機体には付けない（後方互換）
     return {"ok": not errors, "errors": errors, "machine": machine, "totals": totals,
-            "selection": {**selection, "armor_distribution": dist_name, "aux": aux_names}}
+            "selection": {**selection, **({"generator": gen_name} if gen_given else {}), "armor_distribution": dist_name, "aux": aux_names}}
 
 
 def resolve_spec(spec, cfg, equip=None):

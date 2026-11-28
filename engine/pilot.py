@@ -1,6 +1,7 @@
 """pilot：固定の判断表で操縦桿を操作するBot。方針（数値・選択肢）は orders から取る。
 
 毎ティック、上から順に見る（構造と既定動作は固定）:
+  （体力=HP と エネルギー=EN は別。後退・有利不利・目標距離の調整はHP基準、射撃停止だけEN基準）
   1 後退条件(orders)を満たし、敵瀕死の例外に当たらない -> 敵から離れる方向へ後退移動
   2 敵が見えていない -> レーダーを回して探す + 探索移動
   3 敵が見えている   -> 状況で移動スタイルを選ぶ。目標距離(orders、エネルギー差で調整)へ寄せる
@@ -105,7 +106,7 @@ class PilotBot(RefAIBot):
             s = obs.scan
             self.enemy = {"radius": s.get("radius", self.R), "x": s["x"], "y": s["y"],
                           "direction": s["direction"], "speed": s["speed"],
-                          "energy": s["energy"], "energy_max": s["energy_max"], "turn": tick}
+                          "hp": s["hp"], "hp_max": s["hp_max"], "turn": tick}
         e = self.enemy
         age = None if e is None else tick - e["turn"]
         fresh = e is not None and age <= pc["fresh_ticks"] * k
@@ -123,8 +124,10 @@ class PilotBot(RefAIBot):
         dist = math.hypot(ex - me["x"], ey - me["y"])
         cutoff = tick - pc["damage_window_ticks"] * k
         self.damage_events = [d for d in self.damage_events if d[0] > cutoff]
-        pct = 100.0 / me["energy_max"]
-        own_pct, enemy_pct = me["energy"] * pct, e["energy"] * 100.0 / e["energy_max"]
+        # 判断はHP基準（orders のキー名 energy_* は互換のため据え置き、意味はHP）
+        pct = 100.0 / me["hp_max"]
+        own_pct, enemy_pct = me["hp"] * pct, e["hp"] * 100.0 / e["hp_max"]
+        en_pct = me["energy"] * 100.0 / me["energy_max"]      # 射撃停止だけはEN基準
         dmg_pct = sum(d for _, d in self.damage_events) * pct
         adv = own_pct - enemy_pct
         wall_dist = min(me["x"], self.W - me["x"], me["y"], self.H - me["y"])
@@ -184,11 +187,11 @@ class PilotBot(RefAIBot):
         gb = norm180(dir_to(me["x"], me["y"], px, py) - me["gun_direction"])
         it.gun_turn_rate = gb
         tol = math.degrees(math.atan2(max(e.get("radius", self.R), 1.0), max(dist, 1.0))) + 1.0
-        if (own_pct >= f["hold_when_energy_below_pct"] and abs(gb) <= tol and me["gun_heat"] <= 0
+        if (en_pct >= f["hold_when_energy_below_pct"] and abs(gb) <= tol and me["gun_heat"] <= 0
                 and me["fire_cooldown"] <= 0 and dist <= me["range"] and me["energy"] > 1.0):
             want = (f["power_close"] if dist < pc["close_max_distance"]
                     else f["power_mid"] if dist < pc["mid_max_distance"] else f["power_far"])
-            power = min(want, me["firepower_max"], me["energy"] - 0.1)
+            power = min(want, me["firepower_max"], me["energy"] / me["fire_cost_mult"] - 0.1)   # コスト=威力×倍率
             if power >= 0.1:
                 it.fire = power
                 self.rows["5:fire"] += 1
