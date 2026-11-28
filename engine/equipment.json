@@ -1,340 +1,389 @@
 {
- "_note": "第1段階の装備表（ref/vm-battle-game-params-draft-2026-11-27.md）。数値は調整前提。補助装備の重量・コスト・電力は正本に値がないため仮置き。aux の effect は effects.py が解釈する（時間量は30TPS基準tick）。 Phase4(VM8): HP(体力)とEN(エネルギー)を分離。frames.durability=HP最大、energy_max_bonus=HP最大への加算。generators がEN最大/回復/発射コスト倍率を決める。",
- "frames": {
-  "軽量フレーム": {
-   "durability": 80,
-   "radius": 14,
-   "capacity": 60,
-   "aux_slots": 1,
-   "cost": 0
-  },
-  "標準フレーム": {
-   "durability": 100,
-   "radius": 18,
-   "capacity": 100,
-   "aux_slots": 2,
-   "cost": 10
-  },
-  "重量フレーム": {
-   "durability": 130,
-   "radius": 24,
-   "capacity": 160,
-   "aux_slots": 3,
-   "cost": 25
-  }
- },
- "armors": {
-  "なし": {
-   "strength": 0.0,
-   "weight": 0,
-   "cost": 0
-  },
-  "軽装甲": {
-   "strength": 0.2,
-   "weight": 10,
-   "cost": 10
-  },
-  "中装甲": {
-   "strength": 0.35,
-   "weight": 25,
-   "cost": 25
-  },
-  "重装甲": {
-   "strength": 0.5,
-   "weight": 45,
-   "cost": 45
-  }
- },
- "armor_distributions": {
-  "全周": {
-   "front": 1.0,
-   "side": 1.0,
-   "rear": 1.0
-  },
-  "前面重視": {
-   "front": 1.5,
-   "side": 1.0,
-   "rear": 0.5
-  },
-  "後部削減": {
-   "front": 1.1,
-   "side": 1.1,
-   "rear": 0.3
-  }
- },
- "default_armor_distribution": "全周",
- "engines": {
-  "小型": {
-   "max_speed": 6,
-   "accel": 0.3,
-   "reverse_ratio": 0.5,
-   "body_turn": 10,
-   "weight": 5,
-   "cost": 0,
-   "power_out": 20
-  },
-  "標準": {
-   "max_speed": 8,
-   "accel": 0.5,
-   "reverse_ratio": 0.5,
-   "body_turn": 10,
-   "weight": 10,
-   "cost": 10,
-   "power_out": 30
-  },
-  "高出力": {
-   "max_speed": 10,
-   "accel": 0.8,
-   "reverse_ratio": 0.5,
-   "body_turn": 9,
-   "weight": 18,
-   "cost": 25,
-   "power_out": 45
-  },
-  "機動型": {
-   "max_speed": 8,
-   "accel": 1.2,
-   "reverse_ratio": 0.7,
-   "body_turn": 14,
-   "weight": 12,
-   "cost": 20,
-   "power_out": 35
-  }
- },
- "weapons": {
-  "機関砲": {
-   "firepower_max": 1.0,
-   "spread": 1.0,
-   "bullet_speed": 20,
-   "range": 500,
-   "fire_interval": 6,
-   "gun_turn": 24,
-   "pierce": 0.0,
-   "weight": 8,
-   "cost": 10,
-   "power_use": 5
-  },
-  "近接速射砲": {
-   "firepower_max": 0.7,
-   "spread": 2.5,
-   "bullet_speed": 22,
-   "range": 320,
-   "fire_interval": 4,
-   "gun_turn": 28,
-   "pierce": 0.0,
-   "heat_mult": 0.35,
-   "weight": 6,
-   "cost": 8,
-   "power_use": 4
-  },
-  "中口径砲": {
-   "firepower_max": 2.0,
-   "spread": 2.0,
-   "bullet_speed": 20,
-   "range": 600,
-   "fire_interval": 12,
-   "gun_turn": 20,
-   "pierce": 0.1,
-   "weight": 15,
-   "cost": 20,
-   "power_use": 10
-  },
-  "大口径砲": {
-   "firepower_max": 3.0,
-   "spread": 3.0,
-   "bullet_speed": 18,
-   "range": 600,
-   "fire_interval": 20,
-   "gun_turn": 16,
-   "pierce": 0.3,
-   "weight": 25,
-   "cost": 35,
-   "power_use": 18
-  },
-  "長距離砲": {
-   "firepower_max": 2.0,
-   "spread": 0.5,
-   "bullet_speed": 24,
-   "range": 900,
-   "fire_interval": 16,
-   "gun_turn": 20,
-   "pierce": 0.2,
-   "weight": 18,
-   "cost": 30,
-   "power_use": 12
-  },
-  "誘導ミサイル": {
-   "firepower_max": 2.0,
-   "spread": 0.0,
-   "bullet_speed": 16,
-   "range": 700,
-   "fire_interval": 16,
-   "gun_turn": 20,
-   "pierce": 0.1,
-   "homing_turn_rate": 3.0,
-   "weight": 14,
-   "cost": 28,
-   "power_use": 8
-  }
- },
- "sensors": {
-  "簡易": {
-   "radar_turn": 45,
-   "scan_range": 400,
-   "weight": 2,
-   "cost": 0,
-   "power_use": 3
-  },
-  "標準": {
-   "radar_turn": 60,
-   "scan_range": 600,
-   "weight": 5,
-   "cost": 10,
-   "power_use": 6
-  },
-  "高性能": {
-   "radar_turn": 90,
-   "scan_range": 1000,
-   "weight": 10,
-   "cost": 25,
-   "power_use": 12
-  },
-  "広域": {
-   "radar_turn": 30,
-   "scan_range": 850,
-   "weight": 8,
-   "cost": 18,
-   "power_use": 10
-  },
-  "追尾特化": {
-   "radar_turn": 120,
-   "scan_range": 450,
-   "weight": 6,
-   "cost": 18,
-   "power_use": 10
-  },
-  "受動": {
-   "radar_turn": 60,
-   "scan_range": 500,
-   "weight": 4,
-   "cost": 15,
-   "power_use": 4,
-   "arc_free": true
-  }
- },
- "aux": {
-  "ブースター": {
-   "weight": 6,
-   "cost": 10,
-   "power_use": 4,
-   "effect": {
-    "booster_speed_mult": 1.5,
-    "booster_accel_mult": 1.5,
-    "booster_duration": 60,
-    "booster_cooldown": 300,
-    "booster_energy_cost": 1
-   }
-  },
-  "追加装甲板": {
-   "weight": 8,
-   "cost": 10,
-   "power_use": 0,
-   "effect": {
-    "energy_max_bonus": 15
-   }
-  },
-  "自己修復ユニット": {
-   "weight": 6,
-   "cost": 15,
-   "power_use": 3,
-   "effect": {
-    "repair_per_tick": 0.05,
-    "repair_round_cap": 20
-   }
-  },
-  "ジャマー": {
-   "weight": 5,
-   "cost": 12,
-   "power_use": 5,
-   "effect": {
-    "jam_scan_mult": {
-     "簡易": 0.8,
-     "標準": 0.8,
-     "高性能": 0.9,
-     "広域": 0.8,
-     "追尾特化": 0.85
+  "_note": "第1段階の装備表（ref/vm-battle-game-params-draft-2026-11-27.md）。数値は調整前提。補助装備の重量・コスト・電力は正本に値がないため仮置き。aux の effect は effects.py が解釈する（時間量は30TPS基準tick）。 Phase4(VM8): HP(体力)とEN(エネルギー)を分離。frames.durability=HP最大、energy_max_bonus=HP最大への加算。generators がEN最大/回復/発射コスト倍率を決める。",
+  "frames": {
+    "軽量フレーム": {
+      "durability": 80,
+      "radius": 14,
+      "capacity": 60,
+      "aux_slots": 1,
+      "cost": 0
+    },
+    "標準フレーム": {
+      "durability": 100,
+      "radius": 18,
+      "capacity": 100,
+      "aux_slots": 2,
+      "cost": 10
+    },
+    "重量フレーム": {
+      "durability": 130,
+      "radius": 24,
+      "capacity": 160,
+      "aux_slots": 3,
+      "cost": 25
     }
-   }
   },
-  "簡易ジャマー": {
-   "weight": 3,
-   "cost": 8,
-   "power_use": 2,
-   "effect": {
-    "jam_scan_mult": {
-     "簡易": 0.9,
-     "標準": 0.9,
-     "高性能": 0.95,
-     "広域": 0.9,
-     "追尾特化": 0.92
+  "armors": {
+    "なし": {
+      "strength": 0.0,
+      "weight": 0,
+      "cost": 0
+    },
+    "軽装甲": {
+      "strength": 0.2,
+      "weight": 10,
+      "cost": 10
+    },
+    "中装甲": {
+      "strength": 0.35,
+      "weight": 25,
+      "cost": 25
+    },
+    "重装甲": {
+      "strength": 0.5,
+      "weight": 45,
+      "cost": 45
     }
-   },
-   "shop": {
-    "price": 60
-   }
   },
-  "冷却装置": {
-   "weight": 5,
-   "cost": 12,
-   "power_use": 4,
-   "effect": {
-    "cooling_mult": 1.6
-   }
+  "armor_distributions": {
+    "全周": {
+      "front": 1.0,
+      "side": 1.0,
+      "rear": 1.0
+    },
+    "前面重視": {
+      "front": 1.5,
+      "side": 1.0,
+      "rear": 0.5
+    },
+    "後部削減": {
+      "front": 1.1,
+      "side": 1.1,
+      "rear": 0.3
+    }
   },
-  "EMP装置": {
-   "weight": 6,
-   "cost": 15,
-   "power_use": 6,
-   "effect": {
-    "emp_interval": 300,
-    "emp_duration": 45,
-    "emp_range": 400
-   }
-  }
- },
- "generators": {
-  "標準ジェネレーター": {
-   "en_max": 50,
-   "en_regen": 0.08,
-   "fire_cost_mult": 1.0,
-   "weight": 8,
-   "cost": 10,
-   "power_use": 0
+  "default_armor_distribution": "全周",
+  "engines": {
+    "小型": {
+      "max_speed": 6,
+      "accel": 0.3,
+      "reverse_ratio": 0.5,
+      "body_turn": 10,
+      "weight": 5,
+      "cost": 0,
+      "power_out": 20
+    },
+    "標準": {
+      "max_speed": 8,
+      "accel": 0.5,
+      "reverse_ratio": 0.5,
+      "body_turn": 10,
+      "weight": 10,
+      "cost": 10,
+      "power_out": 30
+    },
+    "高出力": {
+      "max_speed": 10,
+      "accel": 0.8,
+      "reverse_ratio": 0.5,
+      "body_turn": 9,
+      "weight": 18,
+      "cost": 25,
+      "power_out": 45
+    },
+    "機動型": {
+      "max_speed": 8,
+      "accel": 1.2,
+      "reverse_ratio": 0.7,
+      "body_turn": 14,
+      "weight": 12,
+      "cost": 20,
+      "power_out": 35
+    }
   },
-  "大容量ジェネレーター": {
-   "en_max": 100,
-   "en_regen": 0.05,
-   "fire_cost_mult": 1.0,
-   "weight": 14,
-   "cost": 20,
-   "power_use": 0
+  "weapons": {
+    "機関砲": {
+      "firepower_max": 1.0,
+      "spread": 1.0,
+      "bullet_speed": 20,
+      "range": 500,
+      "fire_interval": 6,
+      "gun_turn": 24,
+      "pierce": 0.0,
+      "weight": 8,
+      "cost": 10,
+      "power_use": 5
+    },
+    "近接速射砲": {
+      "firepower_max": 0.7,
+      "spread": 2.5,
+      "bullet_speed": 22,
+      "range": 320,
+      "fire_interval": 4,
+      "gun_turn": 28,
+      "pierce": 0.0,
+      "heat_mult": 0.35,
+      "weight": 6,
+      "cost": 8,
+      "power_use": 4
+    },
+    "中口径砲": {
+      "firepower_max": 2.0,
+      "spread": 2.0,
+      "bullet_speed": 20,
+      "range": 600,
+      "fire_interval": 12,
+      "gun_turn": 20,
+      "pierce": 0.1,
+      "weight": 15,
+      "cost": 20,
+      "power_use": 10
+    },
+    "大口径砲": {
+      "firepower_max": 3.0,
+      "spread": 3.0,
+      "bullet_speed": 18,
+      "range": 600,
+      "fire_interval": 20,
+      "gun_turn": 16,
+      "pierce": 0.3,
+      "weight": 25,
+      "cost": 35,
+      "power_use": 18
+    },
+    "長距離砲": {
+      "firepower_max": 2.0,
+      "spread": 0.5,
+      "bullet_speed": 24,
+      "range": 900,
+      "fire_interval": 16,
+      "gun_turn": 20,
+      "pierce": 0.2,
+      "weight": 18,
+      "cost": 30,
+      "power_use": 12
+    },
+    "誘導ミサイル": {
+      "firepower_max": 2.0,
+      "spread": 0.0,
+      "bullet_speed": 16,
+      "range": 700,
+      "fire_interval": 16,
+      "gun_turn": 20,
+      "pierce": 0.1,
+      "homing_turn_rate": 3.0,
+      "weight": 14,
+      "cost": 28,
+      "power_use": 8
+    },
+    "制圧砲": {
+      "firepower_max": 2.0,
+      "spread": 3.5,
+      "bullet_speed": 18,
+      "range": 550,
+      "fire_interval": 16,
+      "gun_turn": 18,
+      "pierce": 0.2,
+      "suppress": {
+        "radius": 100,
+        "duration": 45,
+        "speed_mult": 0.8
+      },
+      "weight": 13,
+      "cost": 18,
+      "power_use": 11,
+      "shop": {
+        "price": 65
+      }
+    }
   },
-  "高効率ジェネレーター": {
-   "en_max": 50,
-   "en_regen": 0.1,
-   "fire_cost_mult": 0.55,
-   "weight": 8,
-   "cost": 20,
-   "power_use": 0
+  "sensors": {
+    "簡易": {
+      "radar_turn": 45,
+      "scan_range": 400,
+      "weight": 2,
+      "cost": 0,
+      "power_use": 3
+    },
+    "標準": {
+      "radar_turn": 60,
+      "scan_range": 600,
+      "weight": 5,
+      "cost": 10,
+      "power_use": 6
+    },
+    "高性能": {
+      "radar_turn": 90,
+      "scan_range": 1000,
+      "weight": 10,
+      "cost": 25,
+      "power_use": 12
+    },
+    "広域": {
+      "radar_turn": 30,
+      "scan_range": 850,
+      "weight": 8,
+      "cost": 18,
+      "power_use": 10
+    },
+    "追尾特化": {
+      "radar_turn": 120,
+      "scan_range": 450,
+      "weight": 6,
+      "cost": 18,
+      "power_use": 10
+    },
+    "受動": {
+      "radar_turn": 60,
+      "scan_range": 500,
+      "weight": 4,
+      "cost": 15,
+      "power_use": 4,
+      "arc_free": true
+    }
   },
-  "急速回復ジェネレーター": {
-   "en_max": 35,
-   "en_regen": 0.32,
-   "fire_cost_mult": 1.0,
-   "weight": 10,
-   "cost": 20,
-   "power_use": 0
-  }
- },
- "default_generator": "標準ジェネレーター"
+  "aux": {
+    "ブースター": {
+      "weight": 6,
+      "cost": 10,
+      "power_use": 4,
+      "effect": {
+        "booster_speed_mult": 1.5,
+        "booster_accel_mult": 1.5,
+        "booster_duration": 60,
+        "booster_cooldown": 300,
+        "booster_energy_cost": 1
+      }
+    },
+    "追加装甲板": {
+      "weight": 8,
+      "cost": 10,
+      "power_use": 0,
+      "effect": {
+        "energy_max_bonus": 15
+      }
+    },
+    "自己修復ユニット": {
+      "weight": 6,
+      "cost": 15,
+      "power_use": 3,
+      "effect": {
+        "repair_per_tick": 0.05,
+        "repair_round_cap": 20
+      }
+    },
+    "ジャマー": {
+      "weight": 5,
+      "cost": 12,
+      "power_use": 5,
+      "effect": {
+        "jam_scan_mult": {
+          "簡易": 0.8,
+          "標準": 0.8,
+          "高性能": 0.9,
+          "広域": 0.8,
+          "追尾特化": 0.85
+        }
+      }
+    },
+    "簡易ジャマー": {
+      "weight": 3,
+      "cost": 8,
+      "power_use": 2,
+      "effect": {
+        "jam_scan_mult": {
+          "簡易": 0.9,
+          "標準": 0.9,
+          "高性能": 0.95,
+          "広域": 0.9,
+          "追尾特化": 0.92
+        }
+      },
+      "shop": {
+        "price": 60
+      }
+    },
+    "冷却装置": {
+      "weight": 5,
+      "cost": 12,
+      "power_use": 4,
+      "effect": {
+        "cooling_mult": 1.6
+      }
+    },
+    "EMP装置": {
+      "weight": 6,
+      "cost": 15,
+      "power_use": 6,
+      "effect": {
+        "emp_interval": 300,
+        "emp_duration": 45,
+        "emp_range": 400
+      }
+    },
+    "デコイ射出装置": {
+      "weight": 5,
+      "cost": 12,
+      "power_use": 4,
+      "effect": {
+        "decoy_count": 3,
+        "decoy_cooldown": 90,
+        "decoy_trigger_range": 150,
+        "decoy_duration": 45,
+        "decoy_distance": 60,
+        "decoy_angle": 20,
+        "decoy_radius": 15,
+        "decoy_retarget_pct": 70
+      },
+      "shop": {
+        "price": 55
+      }
+    },
+    "ミサイル警報装置": {
+      "weight": 2,
+      "cost": 6,
+      "power_use": 2,
+      "effect": {
+        "missile_warning_range": 400
+      },
+      "shop": {
+        "price": 40
+      }
+    }
+  },
+  "generators": {
+    "標準ジェネレーター": {
+      "en_max": 50,
+      "en_regen": 0.08,
+      "fire_cost_mult": 1.0,
+      "weight": 8,
+      "cost": 10,
+      "power_use": 0
+    },
+    "大容量ジェネレーター": {
+      "en_max": 100,
+      "en_regen": 0.05,
+      "fire_cost_mult": 1.0,
+      "weight": 14,
+      "cost": 20,
+      "power_use": 0
+    },
+    "高効率ジェネレーター": {
+      "en_max": 50,
+      "en_regen": 0.1,
+      "fire_cost_mult": 0.55,
+      "weight": 8,
+      "cost": 20,
+      "power_use": 0
+    },
+    "急速回復ジェネレーター": {
+      "en_max": 35,
+      "en_regen": 0.32,
+      "fire_cost_mult": 1.0,
+      "weight": 10,
+      "cost": 20,
+      "power_use": 0
+    }
+  },
+  "default_generator": "標準ジェネレーター"
 }

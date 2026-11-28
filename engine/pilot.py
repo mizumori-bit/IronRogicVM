@@ -335,6 +335,23 @@ class PilotBot(RefAIBot):
         if vx or vy:
             self._steer(it, me, math.degrees(math.atan2(vx, vy)), it.target_speed or None)
 
+    # --------------------------------------------------------------- ミサイル警報への反応
+    def _evade_missile(self, it, me, od):
+        """警報装置の観測（missile_warning）で誘導弾が飛来中なら、弾の進行方向（=方位の反対）に対して
+        直角へ回避操舵する。曲がる側は現在の進行方向に近い方。ブースター要求も出す（設定が off でなければ）。
+        警報が無い（未搭載/飛来なし）ときは何もしない＝従来の挙動。"""
+        w = me.get("missile_warning")
+        if not w or not w["detected"]:
+            return False
+        b = w["nearest_bearing"]
+        cands = (b + 90.0, b - 90.0)
+        side = min(cands, key=lambda a: abs(norm180(a - me["direction"])))
+        self._steer(it, me, side, self.vmax)
+        if od["aux"]["booster"] != "off" and w["nearest_distance"] <= self.pc["evade_boost_distance"]:
+            it.booster = True
+        self.rows["w:evade"] += 1
+        return True
+
     # --------------------------------------------------------------- 本体
     def decide(self, obs):
         me, k = obs.me, obs.tps / 30.0
@@ -386,6 +403,7 @@ class PilotBot(RefAIBot):
                 if not done:
                     self.rows["2:hunt"] += 1
                     self._hunt(it, me, tick, k)
+            self._evade_missile(it, me, od)
             self._avoid_walls(it, me)
             if obst and od["cover"]["avoid_obstacles"]:
                 self._avoid_obstacles(it, me, obst)
@@ -457,7 +475,10 @@ class PilotBot(RefAIBot):
                     self._orbit(it, me, dist, tdist)
             if style != "wall" or self._wall_stuck():
                 self._avoid_walls(it, me)
-        if retreating and not covered:
+        evading = self._evade_missile(it, me, od)      # 警報装置があり誘導弾が飛来中: 移動を回避操舵で上書き
+        if evading:
+            self._avoid_walls(it, me)
+        if retreating and not covered and not evading:
             self._avoid_walls(it, me)
         if obst and od["cover"]["avoid_obstacles"]:
             self._avoid_obstacles(it, me, obst)

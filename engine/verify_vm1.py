@@ -99,7 +99,7 @@ m0 = mk(aux=[])
 check("6a 追加装甲板: energy_max +15", mk(aux=["追加装甲板"])["energy_max"] == m0["energy_max"] + 15,
       f"{m0['energy_max']}->{mk(aux=['追加装甲板'])['energy_max']}")
 check("6a2 aux無しの機体に aux_fx は付かない（後方互換）", "aux_fx" not in m0)
-check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.6.0")
+check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.7.0")
 old = dict(load(P("a.json"))); old.pop("engine_version"); dump(old, P("old.json"))
 rc, o, err = cli("fight", P("old.json"), P("b.json"))
 check("6b2 旧パッケージ(フィールド無し)との対戦は警告のみで続行", rc == 0 and "engine_version 不一致" in err and "0.1.0" in err and "warnings" in json.loads(o))
@@ -675,7 +675,193 @@ check("13e2 defensive は隠れる(c:hide)と顔を出す(c:peek)の両方を行
 h1 = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive", flank_preference=0.8), with_cover(oBk, use_cover="aggressive"), seed=5, rounds=2)[1]
 h2 = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive", flank_preference=0.8), with_cover(oBk, use_cover="aggressive"), seed=5, rounds=2)[1]
 check("13f 同じ入力で2回実行して log_hash 一致（ruins・defensive vs aggressive）", vm.log_hash(h1) == vm.log_hash(h2) and h1["ticks"] == h2["ticks"], vm.log_hash(h1)[:12])
-check("13g ENGINE_VERSION が 0.6.0", vm.ENGINE_VERSION == "0.6.0")
+check("13g ENGINE_VERSION が 0.6.0", vm.ENGINE_VERSION == "0.7.0")
+
+# ================================================================ 14. ショップ第1弾（VM14）
+import build as build_mod
+sel14 = lambda *aux, **kw: {**base_sel, "generator": "標準ジェネレーター", **kw, "aux": list(aux)}
+S_MSL = sel14(weapon="誘導ミサイル", engine="機動型", sensor="簡易", armor="なし")          # ミサイル射手
+T_DEC = sel14("デコイ射出装置", armor="重装甲", engine="小型", sensor="簡易")              # デコイ持ち（動かない的）
+class FirePt:                       # 固定点へ撃ち続ける
+    def __init__(self, p, power=1.0): self.p, self.power = p, power
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me = obs.me
+        gb = norm180(dir_to(me["x"], me["y"], *self.p) - me["gun_direction"])
+        return Intent(gun_turn_rate=gb, fire=self.power if abs(gb) < 1.0 else 0.0)
+def run14(A, B, botA, botB, ticks, posA, posB, seed=1, dA=90, dB=90, rounds=1):
+    spec = lambda n, s_, p, d: {"name": n, "build": s_, "initial_position": {"x": p[0], "y": p[1], "direction": d}}
+    cfg = copy.deepcopy(cfg_); cfg["physics"]["round_max_seconds"] = ticks / 30
+    return Engine(cfg, [spec("A", A, posA, dA), spec("B", B, posB, dB)], [botA, botB], seed=seed, tps=30, rounds=rounds).run()
+
+# (e0) カタログ値
+eq14 = load_equipment()
+w14 = eq14["weapons"]["制圧砲"]; mw = eq14["weapons"]["中口径砲"]
+check("14-0a 制圧砲スペック（絶対値）と shop 価格", all(w14[k] == v for k, v in dict(firepower_max=2.0, spread=3.5, bullet_speed=18, range=550,
+      fire_interval=16, gun_turn=18, pierce=0.2).items()) and w14["suppress"] == {"radius": 100, "duration": 45, "speed_mult": 0.8}
+      and w14["shop"]["price"] == 65)
+check("14-0b 制圧砲の重量/コスト/電力 = 中口径砲の 0.85/0.9/1.1倍を整数化", (w14["weight"], w14["cost"], w14["power_use"]) ==
+      (round(mw["weight"] * 0.85), round(mw["cost"] * 0.9), round(mw["power_use"] * 1.1)), f"{(w14['weight'], w14['cost'], w14['power_use'])}")
+check("14-0c デコイ55・警報40 が shop 品で、デコイは3回/90tick/150/45tick/70%",
+      eq14["aux"]["デコイ射出装置"]["shop"]["price"] == 55 and eq14["aux"]["ミサイル警報装置"]["shop"]["price"] == 40
+      and (lambda e: (e["decoy_count"], e["decoy_cooldown"], e["decoy_trigger_range"], e["decoy_duration"], e["decoy_retarget_pct"]))(
+          eq14["aux"]["デコイ射出装置"]["effect"]) == (3, 90, 150, 45, 70))
+
+# (a) 回帰: 新装備を使わない対戦のログハッシュが 0.6.0 時点と一致（改変前に取得した固定値）
+def _reg(mapid, a, b):
+    oSx, oBx = load(ex("orders_striker.json")), load(ex("orders_bulwark.json"))
+    _, lgx = Engine(cfg_, [{"name": "A", "build": a}, {"name": "B", "build": b}], [PilotBot(oSx), PilotBot(oBx)], seed=5, rounds=2,
+                    map_def=mp.load_map(mapid)).run()
+    return vm.log_hash(lgx)[:16]
+bS_, bB_ = load(ex("build_striker.json")), load(ex("build_bulwark.json"))
+bM_ = dict(bS_, armor="軽装甲", weapon="誘導ミサイル", aux=["ブースター"]); bQ_ = dict(bB_, armor="軽装甲", weapon="誘導ミサイル", aux=["ジャマー"])
+reg = {f"{m}/{n}": _reg(m, a, b) for m in ("arena_open_01", "arena_ruins_01") for n, (a, b) in {"std": (bS_, bB_), "msl": (bM_, bQ_)}.items()}
+check("14a 新装備なしの対戦（通常・ミサイル/ブースター/ジャマー・2マップ）の log_hash が 0.6.0 時点と一致", reg == {
+      "arena_open_01/std": "5401b84c7df6caad", "arena_open_01/msl": "29e68619304acfc0",
+      "arena_ruins_01/std": "ad64ab6a89f0c8bb", "arena_ruins_01/msl": "8b5e7bdd08803f13"}, str(reg))
+
+# (b) デコイ
+_, lgd = run14(S_MSL, T_DEC, FirePt((700, 300)), Idle(), 600, (100, 300), (700, 300))
+dl, dr, dh, de = (evs(lgd, t) for t in ("decoy_launch", "decoy_retarget", "decoy_hit", "decoy_expire"))
+check("14b1 ミサイルが150以内に来るとデコイを自動射出し、誘導がデコイへ切り替わる", len(dl) >= 1 and len(dr) >= 1 and dr[0][0] == dl[0][0] and dl[0][1]["retarget"],
+      f"launch={[t for t, _ in dl]} retarget={[t for t, _ in dr]}")
+check("14b2 デコイに誘導されたミサイルはデコイに衝突して消滅する（decoy_hit。その弾は自機に当たらない）", len(dh) >= 1 and dh[0][0] > dr[0][0],
+      f"hit={[t for t, _ in dh]}")
+check("14b3 3回使い切ったら射出されない（600tick中ミサイルは飛び続けるが launch はちょうど3回）",
+      len(dl) == 3 and dl[-1][1]["left_uses"] == 0 and len(evs(lgd, "hit")) > 3, f"launches={[t for t, _ in dl]} hits={len(evs(lgd, 'hit'))}")
+check("14b4 再使用間隔90tick（launch 間隔 >= 90）・デコイは45tick存在して消える",
+      all(b[0] - a[0] >= 90 for a, b in zip(dl, dl[1:])) and all(e[0] - l[0] == 44 for l, e in zip(dl, de))   # 射出tick含め45tick
+      and len(de) == 3, f"gaps={[b[0] - a[0] for a, b in zip(dl, dl[1:])]} life={[e[0] - l[0] + 1 for l, e in zip(dl, de)]}")
+dec_ticks = [r for r in lgd["ticks"] if r.get("dc")]
+check("14b5 tickログにデコイ位置(dc)が出る（自機から一定距離・60）",
+      dec_ticks and abs(math.hypot(dec_ticks[0]["dc"][0]["x"] - 700, dec_ticks[0]["dc"][0]["y"] - 300) - 60) < 0.5, str(dec_ticks[0]["dc"][0]))
+rs = [[e["retarget"] for _, e in evs(run14(S_MSL, T_DEC, FirePt((700, 300)), Idle(), 200, (100, 300), (700, 300), seed=sd)[1], "decoy_launch")][:1] for sd in range(1, 21)]
+nT = sum(1 for r in rs if r == [True]); nF = sum(1 for r in rs if r == [False])
+check("14b6 誘導変更は確率（20シードで成功も失敗も出る・成功率は概ね70%）", nT > 0 and nF > 0 and 8 <= nT <= 19, f"成功{nT}/失敗{nF}")
+# デコイ消滅後は元の機体へ誘導が戻る（デコイの存続を3tickに短縮した装備表で再現）
+_orig_le = build_mod.load_equipment
+def _short():
+    e = copy.deepcopy(_orig_le()); e["aux"]["デコイ射出装置"]["effect"]["decoy_duration"] = 3; return e
+build_mod.load_equipment = _short
+try:
+    _, lgs = run14(S_MSL, T_DEC, FirePt((700, 300)), Idle(), 200, (100, 300), (700, 300))
+finally:
+    build_mod.load_equipment = _orig_le
+lost = evs(lgs, "decoy_lost")
+check("14b7 デコイ消滅で誘導が元の機体へ戻る（decoy_lost の後に被弾が起きる）", len(lost) >= 1 and any(t > lost[0][0] for t, _ in evs(lgs, "hit")), f"lost={[t for t, _ in lost]}")
+
+# (c) 警報
+class RecPilot(PilotBot):
+    def __init__(self, orders):
+        super().__init__(orders); self.warn, self.out, self.pos = [], [], None
+    def decide(self, obs):
+        self.pos = (obs.me["x"], obs.me["y"])
+        it = super().decide(obs)
+        self.warn.append(obs.me.get("missile_warning")); self.out.append((it.turn_rate, it.target_speed, it.booster))
+        return it
+class AimRec:
+    def __init__(self, tgt): self.t = tgt
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me, p = obs.me, self.t.pos or (700, 300)
+        gb = norm180(dir_to(me["x"], me["y"], *p) - me["gun_direction"])
+        return Intent(gun_turn_rate=gb, fire=1.0 if abs(gb) < 2.0 else 0.0)
+oEv = load(ex("orders_bulwark.json"))
+def warn_run(*aux):
+    t = RecPilot(oEv)
+    r_, lg_ = run14(S_MSL, sel14(*aux, armor="中装甲", engine="機動型", sensor="標準"), AimRec(t), t, 400, (100, 300), (700, 300))
+    return t, lg_
+tW, lgW = warn_run("ミサイル警報装置"); tN, lgN = warn_run()
+det = [w for w in tW.warn if w and w["detected"]]
+check("14c1 ミサイル飛来中に missile_warning が観測に出る（距離400以内・座標なし・方位は45度刻み）",
+      len(det) > 0 and all(set(w) == {"detected", "count", "nearest_distance", "nearest_bearing"} for w in det)
+      and all(w["nearest_distance"] <= 410 and w["nearest_bearing"] % 45 == 0 for w in det) and any(w["count"] >= 2 for w in det),
+      f"detected ticks={len(det)} first={det[0] if det else None}")
+check("14c2 警報なし・飛来なしの観測では detected=False/キー無し", all(w is None for w in tN.warn) and any(not w["detected"] for w in tW.warn if w))
+check("14c3 警報ありだと pilot の操舵が変わる（回避操舵 w:evade が使われ、警報なしと出力が異なる）",
+      tW.rows["w:evade"] > 0 and tN.rows["w:evade"] == 0 and tW.out != tN.out, f"evade ticks={tW.rows['w:evade']}")
+hpW = [next(b for b in r["b"] if b["i"] == 2)["e"] for r in lgW["ticks"]][-1]; hpN = [next(b for b in r["b"] if b["i"] == 2)["e"] for r in lgN["ticks"]][-1]
+print(f"      (参考) 400tick後のHP: 警報あり {hpW} / なし {hpN}")
+tB = RecPilot(oEv); run14(S_MSL, sel14("ミサイル警報装置", "ブースター", armor="なし", engine="機動型", sensor="標準"), AimRec(tB), tB, 300, (100, 300), (700, 300))
+check("14c4 ブースター搭載＋警報でブースター要求が出る", any(o[2] for o in tB.out))
+
+# (d) 制圧砲
+S_SUP = sel14(weapon="制圧砲", armor="なし", engine="機動型", sensor="簡易")
+class Probe:                         # 動かない的。実効 max_speed と suppressed を記録
+    def __init__(self): self.v = []
+    def on_round_start(self, *a): pass
+    def decide(self, obs): self.v.append((obs.tick, obs.me["max_speed"], obs.me.get("suppressed", False))); return Intent()
+pb_ = Probe()
+r_, lgS = run14(S_SUP, sel14(armor="中装甲", engine="標準", sensor="簡易"), FirePt((700, 300), 0.9), pb_, 140, (200, 300), (700, 300))
+zev = evs(lgS, "suppress_zone"); zex = evs(lgS, "suppress_expire")
+check("14d1 着弾で制圧領域イベント（位置・半径100・持続45）が tick ログに出る", len(zev) >= 1 and zev[0][1]["radius"] == 100 and zev[0][1]["duration"] == 45
+      and "x" in zev[0][1] and "y" in zev[0][1], str(zev[0] if zev else None))
+t0 = zev[0][0]
+vin = {t: v for t, v, sp_ in pb_.v}
+check("14d2 領域内の敵は最高速度0.8倍（標準=8 → 6.4）、重ねがけ（2発目以降）でも 0.64倍にならない",
+      abs(vin[t0 + 1] - 6.4) < 1e-9 and min(v for _, v, sp_ in pb_.v if sp_) > 6.39 and len(zev) >= 2, f"zones={[t for t, _ in zev]} min={min(v for _, v, sp_ in pb_.v if sp_)}")
+# 持続: 再着弾が無い単発の場合 45tick で戻る
+class OneShot(FirePt):
+    def __init__(self, *a): super().__init__(*a); self.n = 0
+    def decide(self, obs):
+        it = super().decide(obs)
+        if it.fire: self.n += 1
+        if self.n > 1: it.fire = 0.0
+        return it
+pb1 = Probe()
+_, lg1 = run14(S_SUP, sel14(armor="中装甲", engine="標準", sensor="簡易"), OneShot((700, 300), 0.9), pb1, 140, (200, 300), (700, 300))
+z1, x1 = evs(lg1, "suppress_zone"), evs(lg1, "suppress_expire"); v1 = {t: (v, sp_) for t, v, sp_ in pb1.v}
+a1 = z1[0][0]
+check("14d3 単発の領域は45tick持続し（expire は着弾の44tick後）、その後は最高速度が8に戻る",
+      len(z1) == 1 and x1[0][0] - a1 == 44 and v1[a1 + 44][1] and abs(v1[a1 + 44][0] - 6.4) < 1e-9 and v1[a1 + 45] == (8.0, False) and v1[a1] == (8.0, False),
+      f"zone@{a1} expire@{x1[0][0]}")
+# 実際の移動速度（走り続ける的）
+class Runner:
+    def __init__(self): self.sp = []
+    def on_round_start(self, *a): pass
+    def decide(self, obs): self.sp.append((obs.tick, obs.me["x"], obs.me["speed"])); return Intent(target_speed=99.0)
+rn = Runner()
+_, lgR = run14(sel14(weapon="制圧砲", armor="なし", engine="機動型", sensor="簡易"), sel14(armor="中装甲", engine="標準", sensor="簡易"),
+               OneShot((750, 100), 0.9), rn, 100, (200, 100), (300, 100))
+zr = evs(lgR, "suppress_zone"); on_ = evs(lgR, "suppress_slow_on"); off_ = evs(lgR, "suppress_slow_off")
+inz = [sp_ for t, x_, sp_ in rn.sp if on_ and on_[0][0] < t <= (off_[0][0] if off_ else 999)]
+check("14d4 走る敵の実速度: 領域に入ると 8 → 6.4、出ると回復（suppress_slow_on/off）", len(zr) == 1 and on_ and off_ and inz and max(inz) <= 6.4 + 1e-9 and max(sp_ for _, _, sp_ in rn.sp) >= 7.99,
+      f"in-zone max={max(inz) if inz else None} on={on_} off={off_}")
+check("14d5 ダメージは着弾時のみ（領域内に居続けても追加ダメージなし）",
+      len(evs(lg1, "hit")) <= 1 and len(z1) == 1, f"hits={len(evs(lg1, 'hit'))}")
+
+# (e) ショップ（購入しないと make-package が通らない）
+for item, bld in (("デコイ射出装置", dict(sel14("デコイ射出装置"), generator="標準ジェネレーター")),
+                  ("ミサイル警報装置", sel14("ミサイル警報装置")),
+                  ("制圧砲", sel14(weapon="制圧砲"))):
+    dump(bld, P("shop14.json"))
+    rc0, _, er0 = cli("make-package", "shopper14", P("shop14.json"), ex("orders_striker.json"), "--out", P("s14.json"))
+    pl14 = load_player = None
+    cur = os.path.join(tmp, "players", "shopper14.json")
+    d_ = {"name": "shopper14", "rating": 1500.0, "wins": 0, "losses": 0, "draws": 0, "battles": 0, "currency": 500, "owned": []}
+    if os.path.exists(cur): d_ = load(cur); d_["currency"] = max(d_["currency"], 500)
+    dump(d_, cur)
+    rc1, _, _ = cli("buy", "shopper14", item)
+    rc2, _, er2 = cli("make-package", "shopper14", P("shop14.json"), ex("orders_striker.json"), "--out", P("s14.json"))
+    check(f"14e {item}: 未購入は make-package 拒否・buy 後は通る", rc0 != 0 and "未所有のショップ品" in er0 and item in er0 and rc1 == 0 and rc2 == 0,
+          f"{item}: before rc={rc0} after rc={rc2} {er2.strip()[:60]}")
+check("14e2 3品の価格が shop に出る", vm.shop_items().get("デコイ射出装置") == 55 and vm.shop_items().get("ミサイル警報装置") == 40 and vm.shop_items().get("制圧砲") == 65)
+
+# (f) 決定性（新装備入りの対戦を2回）
+def det_run():
+    t = RecPilot(oEv)
+    return run14(S_MSL, sel14("デコイ射出装置", "ミサイル警報装置", armor="軽装甲", engine="機動型", sensor="簡易"), AimRec(t), t, 500, (100, 300), (700, 300), seed=3)[1]
+def det_run2():
+    pa_ = PilotBot(oS); pb2 = PilotBot(oBk)
+    return Engine(cfg_, [{"name": "A", "build": sel14(weapon="制圧砲", armor="中装甲", engine="機動型", sensor="標準")},
+                         {"name": "B", "build": sel14("デコイ射出装置", "ミサイル警報装置", weapon="誘導ミサイル", armor="軽装甲", engine="機動型", sensor="簡易")}],
+                  [pa_, pb2], seed=4, rounds=2, map_def=mp.load_map("arena_ruins_01")).run()[1]
+hA1, hA2 = vm.log_hash(det_run()), vm.log_hash(det_run())
+hB1, hB2 = vm.log_hash(det_run2()), vm.log_hash(det_run2())
+check("14f 新装備入りの対戦を同じ入力で2回実行して log_hash 一致（デコイ/警報/制圧砲・pilot同士）", hA1 == hA2 and hB1 == hB2, f"{hA1[:12]} {hB1[:12]}")
+lgA, lgB = det_run(), det_run2()
+check("14f2 新装備が実戦でも動作（pilot同士: 制圧領域が出る／ミサイル対デコイ+警報: decoy_launch と警報回避が出る）",
+      bool(evs(lgB, "suppress_zone")) and bool(evs(lgA, "decoy_launch")), f"zone={len(evs(lgB, 'suppress_zone'))} decoy={len(evs(lgA, 'decoy_launch'))}")
 
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)

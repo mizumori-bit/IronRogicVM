@@ -216,3 +216,9 @@ Space のサーバーから Muse のターンに直接割り込む口はない�
 - aggressive: 遮蔽物から遮蔽物へ渡って近づく。接近戦向き。
 - opportunistic: 撃たれたり射線が切れたときだけ近くの遮蔽物へ寄る。
 - 敵が見えなくなったら、最後に見えた場所へ探しに行く（遮蔽物は経路探索で迂回）。
+
+### ショップ第1弾（0.7.0〜）
+- 追加（すべて shop・buy で購入）: デコイ射出装置55（aux・3回/ラウンド・間隔90tick・ミサイル接近150以内で自動射出・誘導変更70%）、ミサイル警報装置40（aux・400以内の誘導ミサイルを観測 missile_warning で通知、pilot が回避操舵）、制圧砲65（weapon・着弾点に半径100/45tickの制圧領域、領域内の敵は速度×0.8）。
+- 制圧砲のスペックは火力2.0・貫通0.2・間隔16に調整済み（当初の0.9では装甲に削られて火力不足だった）。
+- tickログの新イベント: decoy_launch / decoy_retarget / decoy_hit / decoy_lost / decoy_expire / suppress_zone / suppress_slow_on / suppress_slow_off / suppress_expire。tick に dc（デコイ位置）と z（制圧領域）が付くことがある。
+- 新装備を使わない対戦のハッシュは 0.6.0 と完全一致。

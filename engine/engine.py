@@ -102,6 +102,9 @@ class _Bot:
     repaired: float = 0.0      # このラウンドの自己修復合計
     emp_cd: float = 0.0        # 次のEMPパルスまで（base tick）
     stun: float = 0.0          # EMP無力化の残り（base tick）。>0 の間はスキャン・発射不可
+    decoy_left: int = 0        # デコイの残り回数（ラウンドごと）
+    decoy_cd: float = 0.0      # 次にデコイを射出できるまで（base tick）
+    suppressed: bool = False   # 制圧領域内か（イベント出力用）
 
 
 class Engine:
@@ -171,6 +174,7 @@ class Engine:
             b.hp = m["energy_max"]        # 機体キー energy_max = HP最大（旧名）
             b.energy = m["en_max"]
             b.emp_cd = aux_fx(m)["emp"]["interval"] if aux_fx(m).get("emp") else 0.0
+            b.decoy_left = aux_fx(m)["decoy"]["count"] if aux_fx(m).get("decoy") else 0
             b.heat = P["initial_gun_heat"] if m["gun_heat_model"] == "legacy" else 0.0
             b.sc = {"bullet_damage": 0.0, "ram_damage": 0.0, "survival": 0.0,
                     "last_survivor": 0.0, "bullet_kill_bonus": 0.0, "ram_kill_bonus": 0.0}
@@ -203,7 +207,49 @@ class Engine:
               # 機体キー energy_max(=HP最大) を上書きするため、必ず展開の後ろに置く
               "hp": b.hp, "hp_max": b.m["energy_max"],
               "energy": b.energy, "energy_max": b.m["en_max"]}     # energy 系は EN
+        sm = self._zone_mult(b) if self.zones else None
+        if sm is not None:       # 制圧領域内: 実効最高速度を観測にも反映（pilot の目標速度が自然に落ちる）
+            me["max_speed"] = me["max_speed"] * sm
+            me["suppressed"] = True
+        wfx = aux_fx(b.m).get("warning")
+        if wfx:       # ミサイル警報装置: 距離（10刻み）と大まかな方位（45度刻み・絶対方位）だけ。座標は渡さない
+            me["missile_warning"] = self._missile_warning(b, wfx["range"])
         return Observation(rnd, tick, self.tps, tuple(self.P["arena"]), me, b.scan, list(b.events), self.obstacles)
+
+    def _zone_mult(self, b):
+        """b がいる制圧領域（敵の領域）の速度倍率。重複適用なし（最も強い1つ）。領域外は None。"""
+        return min((z["mult"] for z in self.zones if z["o"] != b.idx and z["left"] > 1e-9
+                    and math.hypot(b.x - z["x"], b.y - z["y"]) <= z["r"]), default=None)
+
+    def _missile_warning(self, b, rng_):
+        n, nd, nb = 0, None, None
+        for bl in self._cur_bullets:
+            if bl["o"] == b.idx or bl["hm"] <= 0:
+                continue
+            d = math.hypot(bl["x"] - b.x, bl["y"] - b.y)
+            if d <= rng_:
+                n += 1
+                if nd is None or d < nd:
+                    nd, nb = d, dir_to(b.x, b.y, bl["x"], bl["y"])
+        if n == 0:
+            return {"detected": False, "count": 0, "nearest_distance": None, "nearest_bearing": None}
+        return {"detected": True, "count": n, "nearest_distance": float(round(nd / 10.0) * 10),
+                "nearest_bearing": float(round(nb / 45.0) % 8 * 45)}
+
+    def _land(self, bl, x, y):
+        """制圧砲の弾の着弾: 制圧領域を生成（近くの自領域があれば持続を更新）。ダメージは着弾時のみ。"""
+        sp = bl.get("sup")
+        if not sp:
+            return
+        for z in self.zones:
+            if z["o"] == bl["o"] and math.hypot(z["x"] - x, z["y"] - y) < z["r"] * 0.5:
+                z["left"] = sp["duration"]
+                self._ev.append({"type": "suppress_zone", "bot": bl["o"] + 1, "x": round(z["x"], 1), "y": round(z["y"], 1),
+                                 "radius": z["r"], "duration": sp["duration"], "refresh": True})
+                return
+        self.zones.append({"o": bl["o"], "x": x, "y": y, "r": sp["radius"], "left": sp["duration"], "mult": sp["speed_mult"]})
+        self._ev.append({"type": "suppress_zone", "bot": bl["o"] + 1, "x": round(x, 1), "y": round(y, 1),
+                         "radius": sp["radius"], "duration": sp["duration"], "refresh": False})
 
     def _play_round(self, rnd, rng, ticks_out):
         P, dt = self.P, self.dt
@@ -211,14 +257,19 @@ class Engine:
         W, H = P["arena"]
         bots = self._setup_round(rnd, rng)
         self._last_hitter = {}
+        self.zones = []
+        decoy_rng = random.Random(f"{self.seed}:{rnd}:decoy")    # 別ストリーム: 既存の乱数消費順を変えない
+        self.decoys, self.zones = [], []
         self._stats = {"shots": [0, 0], "hits": [0, 0], "scan_ticks": [0, 0]}
         for impl, b in zip(self.bot_impl, bots):
             impl.on_round_start(rnd, b.idx, b.m)
         bullets = []  # dicts: owner,x,y,dir,power,speed
+        self._cur_bullets = bullets
         max_ticks = int(P["round_max_seconds"] * self.tps)
         end_reason = "timeout"
         for tick in range(1, max_ticks + 1):
             # 1. intents (from state at start of tick)
+            self._cur_bullets = bullets
             intents = []
             for b, impl in zip(bots, self.bot_impl):
                 intents.append(impl.decide(self._observation(rnd, tick, b, bots[1 - b.idx])))
@@ -255,14 +306,39 @@ class Engine:
                     self._stats["shots"][b.idx] += 1
                     bullets.append({"o": b.idx, "x": b.x, "y": b.y, "dir": d, "p": p,
                                     "v": self.bullet_speed(b.m, p), "trav": 0.0, "rng": b.m["range"],
-                                    "hm": b.m.get("homing_turn_rate", 0.0)})
+                                    "hm": b.m.get("homing_turn_rate", 0.0),
+                                    **({"sup": b.m["suppress"]} if b.m.get("suppress") else {})})
             # 3. bullets fly + hit test (swept segment vs circle)
             alive_bullets = []
             pobs = [o for o in self.obstacles if o["blocks"].get("projectile")]
             for bl in bullets:
                 tgt = bots[1 - bl["o"]]
-                if bl["hm"] > 0 and tgt.alive:      # 誘導: 敵の現在位置へ最大 hm*dt だけ進路を曲げる（撃破済みなら直進）
-                    want = norm180(dir_to(bl["x"], bl["y"], tgt.x, tgt.y) - bl["dir"])
+                dfx = aux_fx(tgt.m).get("decoy") if bl["hm"] > 0 else None
+                if dfx and tgt.alive and not bl.get("dc_tried") and tgt.decoy_left > 0 and tgt.decoy_cd <= 1e-9 \
+                        and math.hypot(bl["x"] - tgt.x, bl["y"] - tgt.y) <= dfx["trigger_range"]:
+                    # デコイ射出装置: 誘導弾が trigger_range 以内に来たら自動射出。確率で誘導対象をデコイへ切替
+                    bl["dc_tried"] = True
+                    ang = math.radians(dir_to(tgt.x, tgt.y, bl["x"], bl["y"]) + dfx["angle"])
+                    Rt = tgt.m["radius"]
+                    dec = {"o": tgt.idx, "x": _clamp(tgt.x + dfx["distance"] * math.sin(ang), Rt, W - Rt),
+                           "y": _clamp(tgt.y + dfx["distance"] * math.cos(ang), Rt, H - Rt),
+                           "left": dfx["duration"], "r": dfx["radius"]}
+                    self.decoys.append(dec)
+                    tgt.decoy_left -= 1
+                    tgt.decoy_cd = dfx["cooldown"]
+                    sw = decoy_rng.random() < dfx["retarget_prob"]
+                    self._ev.append({"type": "decoy_launch", "bot": tgt.idx + 1, "x": round(dec["x"], 1), "y": round(dec["y"], 1),
+                                     "left_uses": tgt.decoy_left, "retarget": bool(sw)})
+                    if sw:
+                        bl["dec"] = dec
+                        self._ev.append({"type": "decoy_retarget", "bot": tgt.idx + 1, "missile_owner": bl["o"] + 1})
+                dec = bl.get("dec")
+                if dec is not None and dec["left"] <= 1e-9:      # デコイ消滅: 通常の誘導（元の機体）へ戻る
+                    dec = bl["dec"] = None
+                    self._ev.append({"type": "decoy_lost", "bot": tgt.idx + 1})
+                if bl["hm"] > 0 and (dec is not None or tgt.alive):   # 誘導: 目標（デコイ優先）の現在位置へ最大 hm*dt だけ進路を曲げる（撃破済みなら直進）
+                    ax, ay = (dec["x"], dec["y"]) if dec is not None else (tgt.x, tgt.y)
+                    want = norm180(dir_to(bl["x"], bl["y"], ax, ay) - bl["dir"])
                     bl["dir"] = norm360(bl["dir"] + _clamp(want, -bl["hm"] * dt, bl["hm"] * dt))
                 step = bl["v"] * dt
                 nx = bl["x"] + step * math.sin(math.radians(bl["dir"]))
@@ -274,8 +350,20 @@ class Engine:
                         t_bot = mp.seg_circle_t(bl["x"], bl["y"], nx, ny, tgt.x, tgt.y, tgt.m["radius"]) if hit else None
                         if t_bot is None or t_obs < t_bot:
                             self._ev.append({"type": "bullet_blocked", "by": bl["o"] + 1, "obstacle": _o["id"]})
+                            if bl.get("sup"):
+                                self._land(bl, bl["x"] + t_obs * (nx - bl["x"]), bl["y"] + t_obs * (ny - bl["y"]))
                             continue
+                if dec is not None and _seg_hits_circle(bl["x"], bl["y"], nx, ny, dec["x"], dec["y"], dec["r"]):
+                    t_d = mp.seg_circle_t(bl["x"], bl["y"], nx, ny, dec["x"], dec["y"], dec["r"])
+                    t_b = mp.seg_circle_t(bl["x"], bl["y"], nx, ny, tgt.x, tgt.y, tgt.m["radius"]) if hit else None
+                    if t_b is None or t_d <= t_b:       # デコイに衝突: ミサイル消滅（デコイは存続時間まで残る）
+                        self._ev.append({"type": "decoy_hit", "bot": tgt.idx + 1, "missile_owner": bl["o"] + 1})
+                        continue
                 if hit:
+                    if bl.get("sup"):
+                        t_h = mp.seg_circle_t(bl["x"], bl["y"], nx, ny, tgt.x, tgt.y, tgt.m["radius"])
+                        t_h = 1.0 if t_h is None else t_h
+                        self._land(bl, bl["x"] + t_h * (nx - bl["x"]), bl["y"] + t_h * (ny - bl["y"]))
                     sh = bots[bl["o"]]
                     raw = self.bullet_damage(bl["p"])
                     eff = self._hurt(tgt, sh, raw, "bullet", self.hit_arc(tgt, bl["dir"]), sh.m["pierce"])
@@ -290,6 +378,8 @@ class Engine:
                     bl["x"], bl["y"] = nx, ny
                     bl["trav"] += step
                     alive_bullets.append(bl)
+                elif bl.get("sup"):     # 射程尽き・場外: そこへ着弾
+                    self._land(bl, _clamp(nx, 0, W), _clamp(ny, 0, H))
             bullets = alive_bullets
             # 4. turn + move
             for b, it in zip(bots, intents):   # ブースター発動（要求 -> 装備・エネルギー・クールダウンを判定）
@@ -305,6 +395,14 @@ class Engine:
                     old_radar.append(b.radar)
                     continue
                 m, R = boosted(b.m, b.boost["left"] > 0), b.m["radius"]
+                if self.zones:      # 制圧領域内の敵は移動速度×mult。重複適用なし（最も強い1つだけ）
+                    sm = self._zone_mult(b)
+                    if (sm is not None) != b.suppressed:
+                        b.suppressed = sm is not None
+                        self._ev.append({"type": "suppress_slow_on" if sm is not None else "suppress_slow_off", "bot": b.idx + 1})
+                    if sm is not None:
+                        m = dict(m)
+                        m["max_speed"] = m["max_speed"] * sm
                 eff_turn = m["body_turn_rate"] * max(0.0, 1.0 - P["turn_speed_penalty"] * abs(b.speed))
                 b.body = norm360(b.body + _clamp(it.turn_rate, -eff_turn, eff_turn) * dt)
                 b.gun = norm360(b.gun + _clamp(it.gun_turn_rate, -m["gun_turn_rate"], m["gun_turn_rate"]) * dt)
@@ -377,6 +475,16 @@ class Engine:
                     if b.stun <= 1e-9:
                         b.stun = 0.0
                         self._ev.append({"type": "emp_stun_off", "bot": b.idx + 1})
+            # 5a. デコイ・制圧領域の時間経過
+            for b in bots:
+                b.decoy_cd = max(0.0, b.decoy_cd - dt)
+            for lst, name in ((self.decoys, "decoy"), (self.zones, "suppress")):
+                for e in lst:
+                    e["left"] -= dt
+                    if e["left"] <= 1e-9:
+                        e["left"] = 0.0
+                        self._ev.append({"type": name + "_expire", "bot": e["o"] + 1})
+                lst[:] = [e for e in lst if e["left"] > 1e-9]
             # 5b. 自己修復（生存中のみ。ラウンド総量上限あり）
             for b in bots:
                 if b.alive and b.hp > 1e-9:
@@ -456,6 +564,11 @@ class Engine:
                       "en": round(b.energy, 1), "rd": round(b.radar, 1)} for b in reversed(bots)],
                "u": [{"o": bl["o"] + 1, "x": round(bl["x"], 1), "y": round(bl["y"], 1), "p": bl["p"]}
                      for bl in bullets]}
+        if self.decoys:
+            rec["dc"] = [{"o": d["o"] + 1, "x": round(d["x"], 1), "y": round(d["y"], 1)} for d in self.decoys]
+        if self.zones:
+            rec["z"] = [{"o": z["o"] + 1, "x": round(z["x"], 1), "y": round(z["y"], 1), "r": z["r"],
+                         "left": round(z["left"], 1)} for z in self.zones]
         if self._ev:
             rec["ev"] = list(self._ev)
             self._ev.clear()

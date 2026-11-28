@@ -11,6 +11,9 @@ effect キー（equipment.json）:
   booster_speed_mult, booster_accel_mult, booster_duration, booster_cooldown, booster_energy_cost
   jam_scan_mult                          {スキャン側センサー名: 倍率}
   emp_interval, emp_duration, emp_range  EMPパルスの間隔・無力化時間（30TPS基準tick）・射程。先頭の1個のみ有効
+  decoy_count, decoy_cooldown, decoy_trigger_range, decoy_duration, decoy_distance, decoy_angle, decoy_radius, decoy_retarget_pct
+                                         デコイ射出装置。回数/ラウンド・再使用間隔・自動射出する誘導弾の距離・存在tick・自機からの距離・飛来方位からのずれ角（度。ミサイル側へ寄せて置く）・当たり半径・誘導変更確率(%)。先頭の1個のみ有効
+  missile_warning_range                  ミサイル警報装置。誘導弾がこの距離以内なら観測に missile_warning を渡す
 
 同種装備を複数積んだ場合: 加算系（energy_max_bonus・repair）は合算、
 booster は先頭のみ有効、jam は倍率の小さい方を採用。
@@ -21,7 +24,8 @@ BOOST_KEYS = ("max_speed", "accel", "decel")
 
 def collect_aux_effects(aux_defs):
     """aux 定義（equipment.json の aux 項目）のリスト -> 集約した効果 dict。"""
-    fx = {"energy_max_bonus": 0.0, "cooling_bonus": 0.0, "repair": None, "booster": None, "jam_scan_mult": None, "emp": None}
+    fx = {"energy_max_bonus": 0.0, "cooling_bonus": 0.0, "repair": None, "booster": None, "jam_scan_mult": None, "emp": None,
+          "decoy": None, "warning": None}
     for d in aux_defs:
         e = d.get("effect")
         if not isinstance(e, dict):
@@ -43,6 +47,13 @@ def collect_aux_effects(aux_defs):
         if "emp_interval" in e and fx["emp"] is None:
             fx["emp"] = {"interval": float(e["emp_interval"]), "duration": float(e["emp_duration"]),
                          "range": float(e["emp_range"])}
+        if "decoy_count" in e and fx["decoy"] is None:
+            fx["decoy"] = {"count": int(e["decoy_count"]), "cooldown": float(e["decoy_cooldown"]),
+                           "trigger_range": float(e["decoy_trigger_range"]), "duration": float(e["decoy_duration"]),
+                           "distance": float(e["decoy_distance"]), "angle": float(e["decoy_angle"]), "radius": float(e["decoy_radius"]),
+                           "retarget_prob": float(e["decoy_retarget_pct"]) / 100.0}
+        if "missile_warning_range" in e:
+            fx["warning"] = {"range": max(float(e["missile_warning_range"]), (fx["warning"] or {}).get("range", 0.0))}
         if "jam_scan_mult" in e:
             j = fx["jam_scan_mult"] or {}
             for sensor, mult in e["jam_scan_mult"].items():
