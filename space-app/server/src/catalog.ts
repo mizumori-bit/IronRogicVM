@@ -151,6 +151,7 @@ export const EQUIPMENT: {
   },
   weapons: {
     機関砲: { firepower_max: 1.0, spread: 1.0, bullet_speed: 20, range: 500, fire_interval: 6, gun_turn: 24, pierce: 0.0, weight: 8, cost: 10, power_use: 5 },
+    近接速射砲: { firepower_max: 0.7, spread: 2.5, bullet_speed: 22, range: 320, fire_interval: 4, gun_turn: 28, pierce: 0.0, weight: 6, cost: 8, power_use: 4 },
     中口径砲: { firepower_max: 2.0, spread: 2.0, bullet_speed: 20, range: 600, fire_interval: 12, gun_turn: 20, pierce: 0.1, weight: 15, cost: 20, power_use: 10 },
     大口径砲: { firepower_max: 3.0, spread: 3.0, bullet_speed: 18, range: 600, fire_interval: 20, gun_turn: 16, pierce: 0.3, weight: 25, cost: 35, power_use: 18 },
     長距離砲: { firepower_max: 2.0, spread: 0.5, bullet_speed: 24, range: 900, fire_interval: 16, gun_turn: 20, pierce: 0.2, weight: 18, cost: 30, power_use: 12 },
