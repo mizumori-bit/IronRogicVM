@@ -1,6 +1,6 @@
 {
-  "built_at": "2026-11-28T09:03:05.467136206+00:00",
-  "content_sha256": "9c50769422d4fc71fcb78b5285002f07547e6f1ec05312090720658693a1485d",
+  "built_at": "2026-11-28T09:09:25.344407611+00:00",
+  "content_sha256": "e1d516befad9efbdb348e16f91455b4876a9989bf01b6001776db2fa84a32c37",
   "entrypoint": "index.html",
   "format": "bun-space-manifest-v1"
 }

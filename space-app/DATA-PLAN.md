@@ -128,6 +128,11 @@
 - **tick スキーマ拡張**（server/src/actions.ts、追加のみ）: tickFrameSchema / tickFrameCompactSchema に任意の dc（{o,x,y}／タプル [o,x,y]）と z（{o,x,y,r,left}／タプル [o,x,y,r,left]）を追加し、コンパクト展開でも保持。tickEventSchema に任意の bot / x / y を追加（従来は zod に落とされて emp_pulse や decoy_launch の対象・位置が失われていた）。sandbox で両形式とも dc/z・ev が getState まで保持されることを確認済み。シグナル機構・既存データには無変更。
 - **効果音の割り当て結果**: unit_offline＝KO 時に explosion と重ねる（割当済み）。railgun_shot＝発射元の武器が長距離砲と判定できるため割当済み（誘導ミサイルは missile、それ以外は cannon）。target_lock / radar_ping＝自機のレーダーが索敵範囲内の相手を向いた立ち上がり（方位差30度以内）をロック取得として判定し割当済み（連呼抑制0.45秒）。shield_deflect＝ev hit の実ダメージ dmg が弾の火力 p の4割以下（装甲で大きく減衰）なら hit に重ねて割当済み。**ai_decision_shift は未割り当て**：tick データに AI の判断変化を示すイベントが無く、判定できないためデータのみ組み込み（無理な推定では鳴らさない）。
 
+## 模式再生の機体描画を戦車型に統一（2026-11-28 追記）
+- `音オッケー。見た目はNG。なんか見た目が古いのに戻ってる。戦車型になってたはずなんだがエフェクト系入れた影響？` (verbatim edit request)
+- **診断**: エフェクト移植で描画が戻ったのではない。戦車型描画（履帯＋車体＋別回転の砲塔・砲身）は tick 再生（TickBattleScreen）にだけ入っており、リプレイ再生が使う模式再生（LegacyBattleScreen）の drawUnit は旧来の三角矢印＋白い砲身バーのまま残っていた。ユーザーのスクリーンショットはリプレイ再生画面で、旧描画が出ていたのが原因。
+- **修正**: LegacyBattleScreen の drawUnit を TickBattleScreen と同型の戦車描画に置換。車体は移動方向（unitPos の微小時間差分）で回転し、砲塔＋砲身は敵方向へ別回転。撃破時（HP 0）は tick 再生と同じ灰色化＋赤×マーク。名前・HPバー・レーダー円・弾・火花・音まわりは不変。サーバー側・保存データは変更なし。
+
 ## Long-term data behavior
 - **Refresh policy**: スケジュールなし。画面状態（待機/募集中/キャンセル待ち/対戦中）はDBが正本で、クライアントはポーリングで追随する。Muse（エージェント）は listRequests で未処理の募集依頼/キャンセル告知を確認し、beginBattle / returnToLobby アクションで画面を遷移させる。
 - **Growth**: replays と outbox（Muse宛依頼キュー）は対戦・募集のたびに増える。loadouts はユーザーが保存した分だけ。

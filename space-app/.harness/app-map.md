@@ -3,17 +3,20 @@
 Source files under `~/workspace/ts-spaces/ironrogicvm-robi/` when this edit started, with line counts. Files marked `*` are in your context in full.
 
 - AGENTS.md (23 lines) *
-- DATA-PLAN.md (133 lines) *
+- DATA-PLAN.md (143 lines) *
 - bunfig.toml (13 lines)
 - client/build.mjs (10 lines)
-- client/dist-cvm/index.html (15926 lines)
+- client/dist-cvm/index.html (578 KB)
 - client/index.html (19 lines)
-- client/src/App.tsx (1463 lines)
-- client/src/Battle.tsx (1495 lines)
+- client/src/App.tsx (1490 lines)
+- client/src/Battle.tsx (1865 lines)
+- client/src/SoundControls.tsx (41 lines)
 - client/src/api.ts (20 lines) *
 - client/src/catalog.ts (307 lines)
 - client/src/globals.d.ts (1 lines)
 - client/src/main.tsx (28 lines)
+- client/src/sound-data.ts (2800 lines)
+- client/src/sound.ts (494 lines)
 - client/src/theme.css (71 lines) *
 - client/tsconfig.json (15 lines)
 - drizzle/0001_initial.sql (5 lines)
@@ -22,7 +25,7 @@ Source files under `~/workspace/ts-spaces/ironrogicvm-robi/` when this edit star
 - drizzle/0004_add_map_support.sql (5 lines)
 - ironrogic-signal.txt (1 lines)
 - package.json (29 lines)
-- server/src/actions.ts (1407 lines)
+- server/src/actions.ts (1448 lines)
 - server/src/catalog.ts (537 lines)
 - server/src/privileged.ts (91 lines)
 - server/src/schema.ts (74 lines) *

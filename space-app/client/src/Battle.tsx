@@ -1516,35 +1516,74 @@ function LegacyBattleScreen({
     const drawUnit = (
       x: number,
       y: number,
-      angle: number,
+      hullAngle: number,
+      gunAngle: number,
       radius: number,
       color: string,
       flash: number,
       name: string,
       hp: number,
     ) => {
+      const R = radius;
+      const dead = hp <= 0;
       ctx.save();
       ctx.translate(x, y);
       if (flash > 0) {
         ctx.beginPath();
-        ctx.arc(0, 0, radius * 1.7, 0, Math.PI * 2);
+        ctx.arc(0, 0, R * 1.7, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(255,120,60,${0.25 * flash})`;
         ctx.fill();
       }
-      ctx.rotate(angle);
-      ctx.fillStyle = color;
-      ctx.strokeStyle = "#0b0e0c";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(radius * 1.25, 0);
-      ctx.lineTo(-radius * 0.8, radius * 0.85);
-      ctx.lineTo(-radius * 0.45, 0);
-      ctx.lineTo(-radius * 0.8, -radius * 0.85);
-      ctx.closePath();
+      ctx.globalAlpha = dead ? 0.45 : 1;
+      // 車体（移動方向で回転）: tick 再生と同型の戦車描画（履帯＋車体＋前部グリル）
+      ctx.save();
+      ctx.rotate(hullAngle);
+      ctx.fillStyle = dead ? "#262a26" : "rgba(10,12,10,0.85)";
+      roundRectPath(ctx, -R * 1.02, -R * 0.98, R * 2.04, R * 0.34, R * 0.14);
+      ctx.fill();
+      roundRectPath(ctx, -R * 1.02, R * 0.64, R * 2.04, R * 0.34, R * 0.14);
+      ctx.fill();
+      ctx.fillStyle = dead ? "#3a3f3a" : color;
+      ctx.strokeStyle = "rgba(0,0,0,0.55)";
+      ctx.lineWidth = 1.5;
+      roundRectPath(ctx, -R, -R * 0.8, R * 2, R * 1.6, R * 0.3);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#e8e6df";
-      ctx.fillRect(radius * 0.1, -3, radius * 1.5, 6);
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.fillRect(R * 0.62, -R * 0.5, R * 0.22, R);
+      ctx.fillStyle = "rgba(255,255,255,0.13)";
+      ctx.fillRect(-R * 0.88, -R * 0.55, R * 0.3, R * 1.1);
+      ctx.restore();
+      // 砲塔＋砲身（敵方向で回転）: 明灰色で車体色と分離し、車体と別方向を向ける
+      ctx.save();
+      ctx.rotate(gunAngle);
+      ctx.fillStyle = dead ? "#434844" : "#aeb3a8";
+      ctx.fillRect(R * 0.15, -R * 0.1, R * 1.45, R * 0.2);
+      ctx.fillRect(R * 1.38, -R * 0.17, R * 0.22, R * 0.34);
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = dead ? "#5a5f5a" : "#d9dcd2";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-R * 0.12, 0, R * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fill();
+      ctx.restore();
+      // 撃破マーク
+      if (dead) {
+        ctx.strokeStyle = "#e0483a";
+        ctx.lineWidth = 3;
+        const r = R * 0.7;
+        ctx.beginPath();
+        ctx.moveTo(-r, -r);
+        ctx.lineTo(r, r);
+        ctx.moveTo(r, -r);
+        ctx.lineTo(-r, r);
+        ctx.stroke();
+      }
       ctx.restore();
       ctx.font = "bold 21px ui-monospace, monospace";
       ctx.textAlign = "center";
@@ -1750,9 +1789,15 @@ function LegacyBattleScreen({
         ctx.fillStyle = bl.fromMe ? "#ffd98a" : "#ff9a8a";
         ctx.fill();
       }
+      // 車体の向きは移動方向（少し先の位置との差分）、砲塔は敵方向
+      const mpNext = unitPos(true, tSec + 0.08, st.round);
+      const opNext = unitPos(false, tSec + 0.08, st.round);
+      const moveAngle = (p: { x: number; y: number }, n: { x: number; y: number }, fb: number) =>
+        Math.hypot(n.x - p.x, n.y - p.y) > 0.4 ? Math.atan2(n.y - p.y, n.x - p.x) : fb;
       drawUnit(
         mp.x,
         mp.y,
+        moveAngle(mp, mpNext, Math.atan2(op.y - mp.y, op.x - mp.x)),
         Math.atan2(op.y - mp.y, op.x - mp.x),
         myRadius,
         "#f5a623",
@@ -1763,6 +1808,7 @@ function LegacyBattleScreen({
       drawUnit(
         op.x,
         op.y,
+        moveAngle(op, opNext, Math.atan2(mp.y - op.y, mp.x - op.x)),
         Math.atan2(mp.y - op.y, mp.x - op.x),
         oppRadius,
         "#ff5d47",
