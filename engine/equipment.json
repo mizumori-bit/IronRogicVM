@@ -162,6 +162,19 @@
    "weight": 18,
    "cost": 30,
    "power_use": 12
+  },
+  "誘導ミサイル": {
+   "firepower_max": 2.0,
+   "spread": 0.0,
+   "bullet_speed": 16,
+   "range": 700,
+   "fire_interval": 16,
+   "gun_turn": 20,
+   "pierce": 0.1,
+   "homing_turn_rate": 3.0,
+   "weight": 14,
+   "cost": 28,
+   "power_use": 8
   }
  },
  "sensors": {
@@ -259,6 +272,16 @@
    "power_use": 4,
    "effect": {
     "cooling_mult": 1.6
+   }
+  },
+  "EMP装置": {
+   "weight": 6,
+   "cost": 15,
+   "power_use": 6,
+   "effect": {
+    "emp_interval": 300,
+    "emp_duration": 45,
+    "emp_range": 400
    }
   }
  },

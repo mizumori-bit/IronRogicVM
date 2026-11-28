@@ -99,6 +99,8 @@ def build_machine(selection, equip=None, cfg=None, budget=None):
             "sensor": selection["sensor"],
             "scan_arc_free": bool(se.get("arc_free", False)),
         }
+        if wp.get("homing_turn_rate"):
+            machine["homing_turn_rate"] = float(wp["homing_turn_rate"])   # 未指定/0=直進弾（キー自体を付けない＝既存ログ不変）
         if any(v for k, v in fx.items() if k not in ("energy_max_bonus", "cooling_bonus")):
             machine["aux_fx"] = fx     # 戦闘中効果（effects.py）。aux 無しの機体には付けない（後方互換）
     return {"ok": not errors, "errors": errors, "machine": machine, "totals": totals,

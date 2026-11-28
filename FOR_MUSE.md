@@ -183,3 +183,8 @@ Space のサーバーから Muse のターンに直接割り込む口はない�
 
 ### fight から Space 記録までのヘルパー（エンジン側）
 `fight` に `--space-dir <Spaceのディレクトリ>` を付けると、tick-import.json をそこへ書き、出力JSONに `space_record`（beginbattlefromfile の引数一式。ラウンド別の発射数・命中数つき）を入れる。あとは startsearch → beginbattlefromfile（space_record をそのまま渡す）→ completebattle の3アクションで記録できる。
+
+### Phase 5（エンジン0.4.0）: 誘導ミサイル・EMP装置
+- 誘導ミサイル（武器）: 威力2.0・弾速16・射程700・間隔16・旋回3度/tick・貫通0.1（w14 c28 p8）。弾は敵の現在位置へ曲がる。速く旋回する敵には外れる。
+- EMP装置（aux）: 300tickごとにパルス、範囲400以内の敵を45tick無力化（索敵・発射不可、移動可）。orders の aux.emp（on/off、既定on）で切替。w6 c15 p6。
+- デフォルト装備はPhase 5でクローズ。以降の追加装備はショップ（バトル通貨）方式を予定（仕組みは保留中）。

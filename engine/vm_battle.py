@@ -22,7 +22,7 @@ from orders import validate_orders  # noqa: E402
 from run_battle import run_match  # noqa: E402
 
 FORMAT = "ironrogic-vm-package-v1"
-ENGINE_VERSION = "0.3.0"       # 0.3.0: HP/EN分離・ジェネレーター・冷却装置。0.2.0: 補助装備効果（aux）。フィールド無しの旧パッケージは OLD_ENGINE_VERSION 扱い
+ENGINE_VERSION = "0.4.0"       # 0.4.0: 誘導ミサイル・EMP装置。0.3.0: HP/EN分離・ジェネレーター・冷却装置。0.2.0: 補助装備効果（aux）。フィールド無しの旧パッケージは OLD_ENGINE_VERSION 扱い
 OLD_ENGINE_VERSION = "0.1.0"
 INIT_RATING = 1500.0
 K = 32.0

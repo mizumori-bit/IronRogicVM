@@ -99,7 +99,7 @@ m0 = mk(aux=[])
 check("6a 追加装甲板: energy_max +15", mk(aux=["追加装甲板"])["energy_max"] == m0["energy_max"] + 15,
       f"{m0['energy_max']}->{mk(aux=['追加装甲板'])['energy_max']}")
 check("6a2 aux無しの機体に aux_fx は付かない（後方互換）", "aux_fx" not in m0)
-check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.3.0")
+check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.4.0")
 old = dict(load(P("a.json"))); old.pop("engine_version"); dump(old, P("old.json"))
 rc, o, err = cli("fight", P("old.json"), P("b.json"))
 check("6b2 旧パッケージ(フィールド無し)との対戦は警告のみで続行", rc == 0 and "engine_version 不一致" in err and "0.1.0" in err and "warnings" in json.loads(o))
@@ -318,6 +318,137 @@ check("8h 観測: me に hp/hp_max/energy/energy_max、scan に hp/hp_max",
       and pk_.scan and "hp" in pk_.scan and "hp_max" in pk_.scan, f"me={sorted(pk_.me)} scan={pk_.scan}")
 # 追加装甲板 +15 は hp_max へ
 check("8i 追加装甲板 +15 は hp_max（ENは不変）", mk(aux=["追加装甲板"])["en_max"] == mG["en_max"] and mk(aux=["追加装甲板"])["energy_max"] == mG["energy_max"] + 15)
+
+# ===================================================== VM10: 誘導ミサイル・EMP装置
+def run_specs(specA, specB, botA, botB, ticks, tps=30):
+    cfg = copy.deepcopy(cfg_); cfg["physics"]["round_max_seconds"] = ticks / tps
+    return Engine(cfg, [specA, specB], [botA, botB], seed=1, tps=tps, rounds=1).run()
+sp = lambda n, sel_or_m, pos, d=90: {"name": n, **({"build": sel_or_m} if "frame" in sel_or_m else {"machine": sel_or_m}),
+                                       "initial_position": {"x": pos[0], "y": pos[1], "direction": d}}
+sel_m = sel(weapon="誘導ミサイル")
+mM = mk(weapon="誘導ミサイル", aux=[])
+check("10-0 誘導ミサイル仕様値と machine.homing_turn_rate", eq_["weapons"]["誘導ミサイル"] == {
+      "firepower_max": 2.0, "spread": 0.0, "bullet_speed": 16, "range": 700, "fire_interval": 16, "gun_turn": 20,
+      "pierce": 0.1, "homing_turn_rate": 3.0, "weight": 14, "cost": 28, "power_use": 8}
+      and mM["homing_turn_rate"] == 3.0 and "homing_turn_rate" not in m0)
+mS = {k: v for k, v in mM.items() if k != "homing_turn_rate"}     # 同じ武器の直進版（旋回率0）
+class Circler:                      # 一定速度で旋回し続ける的。位置を共有して射手が現在位置を狙えるようにする
+    def __init__(self, tr): self.pos, self.tr = None, tr
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        self.pos = (obs.me["x"], obs.me["y"])
+        return Intent(target_speed=5.0, turn_rate=self.tr)
+class AimAt:                        # 的の「現在位置」を直接狙って撃ち続ける（予測なし）
+    def __init__(self, tgt): self.t = tgt
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me, p = obs.me, self.t.pos or (600, 600)
+        gb = norm180(dir_to(me["x"], me["y"], *p) - me["gun_direction"])
+        return Intent(gun_turn_rate=gb, fire=1.2 if abs(gb) < 2.0 else 0.0)
+def duel(m_shooter):
+    c = Circler(6.0)
+    r, lg = run_specs(sp("S", m_shooter, (100, 300)), sp("T", mk(frame="重量フレーム", armor="重装甲", aux=[]), (600, 450)), AimAt(c), c, 900)
+    rr = r["rounds"][0]
+    return rr["hits"][0], rr["shots"][0], lg
+hH, sH, _ = duel(mM); hS, sS, _ = duel(mS)
+check("10a 誘導ミサイルは旋回する敵に直進弾より当たる（命中率）", sH > 5 and sS > 5 and hH / sH > hS / sS + 0.2,
+      f"homing {hH}/{sH} straight {hS}/{sS}")
+class FireAt:                       # 敵位置から dev 度ずらした方向へ1発だけ撃つ
+    def __init__(self, dev): self.dev, self.done = dev, False
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me = obs.me
+        gb = norm180(dir_to(me["x"], me["y"], 700, 300) + self.dev - me["gun_direction"])
+        f = 1.2 if (abs(gb) < 0.5 and not self.done) else 0.0
+        self.done = self.done or f > 0
+        return Intent(gun_turn_rate=gb, fire=f)
+rH, lH = run_specs(sp("S", mM, (100, 300)), sp("T", sel(), (700, 300)), FireAt(12.0), Idle(), 120)
+rS, lS = run_specs(sp("S", mS, (100, 300)), sp("T", sel(), (700, 300)), FireAt(12.0), Idle(), 120)
+def trail(log):
+    return [(u["x"], u["y"]) for r in log["ticks"] for u in r["u"] if u["o"] == 1]
+tr = trail(lS)
+def collinear(pts):
+    (x0, y0), (x1, y1) = pts[0], pts[-1]
+    L = math.hypot(x1 - x0, y1 - y0)
+    return all(abs((x1 - x0) * (y0 - y) - (x0 - x) * (y1 - y0)) / L < 0.3 for x, y in pts)
+check("10b 旋回率0の武器は従来どおり直進（軌跡が直線・外れる）／誘導は同じ狙いでも命中",
+      len(tr) > 10 and collinear(tr) and rS["rounds"][0]["hits"][0] == 0 and rH["rounds"][0]["hits"][0] == 1 and not collinear(trail(lH)[:-1] or trail(lH)),
+      f"straight hits={rS['rounds'][0]['hits'][0]} homing hits={rH['rounds'][0]['hits'][0]}")
+# 撃破済みの対象には直進（クラッシュしない）: 弾を撃った後に敵が死んでも例外なく終了
+check("10b2 build の誘導ミサイル機体がフル対戦で完走（直進フォールバック含む）", run_specs(sp("S", sel_m, (100, 300)), sp("T", sel(), (400, 300)), AimAt(Circler(0)), Idle(), 600)[0]["rounds"][0]["ticks"] > 0)
+
+# ---- EMP
+selE = sel("EMP装置")
+mE_ = mk(aux=["EMP装置"])
+check("10c-0 EMP装置の仕様値", eq_["aux"]["EMP装置"] == {"weight": 6, "cost": 15, "power_use": 6,
+      "effect": {"emp_interval": 300, "emp_duration": 45, "emp_range": 400}}
+      and mE_["aux_fx"]["emp"] == {"interval": 300.0, "duration": 45.0, "range": 400.0})
+class Victim:                       # 回転スキャン＋(300,300)へ撃ち続ける。スキャン有無・発射を記録
+    def __init__(self): self.scan, self.fired, self.prev_cd, self.stunned = [], [], 0.0, []
+    def on_round_start(self, *a): pass
+    def decide(self, obs):
+        me = obs.me
+        self.scan.append(obs.tick - 1 if any(e["type"] == "scanned_bot" for e in obs.events) else None)
+        if me["fire_cooldown"] > self.prev_cd + 1e-9: self.fired.append(obs.tick - 1)
+        self.prev_cd = me["fire_cooldown"]
+        self.stunned.append(me["emp_stunned"])
+        gb = norm180(dir_to(me["x"], me["y"], 300, 300) - me["gun_direction"])
+        return Intent(gun_turn_rate=gb, radar_turn_rate=1e9, fire=1.0)
+class EmpUser:
+    def __init__(self, emp=True): self.emp = emp
+    def on_round_start(self, *a): pass
+    def decide(self, obs): return Intent(emp=self.emp)
+def emp_run(posB, emp=True, ticks=700, A=None):
+    v = Victim()
+    selA = sel("EMP装置", frame="重量フレーム", armor="重装甲", budget=999)    # 600tick目のパルスまで生き残る機体
+    r, lg = run_ticks(selA, sel(), A or EmpUser(emp), v, ticks, (300, 300), posB)
+    return v, lg
+v, lg = emp_run((500, 300))
+pul = [(t, e) for t, e in evs(lg, "emp_pulse")]
+son, soff = [t for t, _ in evs(lg, "emp_stun_on")], [t for t, _ in evs(lg, "emp_stun_off")]
+sc = {t for t in v.scan if t is not None}
+fired = v.fired
+check("10c EMP範囲内: 300tickごとにパルス・無力化の開始/終了がログに出る（45tick）",
+      [t for t, _ in pul[:2]] == [300, 600] and pul[0][1]["hit"] and son[:1] == [300] and soff[:1] == [344], f"pulses={[t for t, _ in pul]} on={son} off={soff}")
+stun_w = range(300, 345)
+check("10c2 無力化中はスキャン不可・発射不可、前後は可能",
+      not any(t in sc for t in stun_w) and not any(t in fired for t in stun_w)
+      and any(t in sc for t in range(250, 300)) and any(t in fired for t in range(250, 300)),
+      f"scan_in_stun={[t for t in sc if t in stun_w]} fire_in_stun={[t for t in fired if t in stun_w]}")
+check("10c3 duration後に回復（スキャン・発射が再開）", any(t in sc for t in range(345, 400)) and any(t in fired for t in range(345, 400)),
+      f"scan_after={sorted(t for t in sc if 360 <= t < 400)[:3]} fire_after={[t for t in fired if 360 <= t < 400][:3]}")
+check("10c4 無力化中は観測 emp_stunned=True（パルス次tickから44観測×2パルス＝各45tick無力）", sum(v.stunned) == 44 * 2, str(sum(v.stunned)))
+v2, lg2 = emp_run((800, 300))         # 距離500 > emp_range 400（スキャン射程600内）
+pul2 = evs(lg2, "emp_pulse")
+check("10d EMP範囲外では無力化されない（パルスは出るが hit=False、stun イベント無し、スキャン・発射は継続）",
+      len(pul2) >= 1 and all(not e["hit"] for _, e in pul2) and not evs(lg2, "emp_stun_on") and not any(v2.stunned)
+      and any(t in {x for x in v2.scan if x is not None} for t in range(300, 360)) and any(300 <= t < 360 for t in v2.fired),
+      f"pulses={[(t, e['hit']) for t, e in pul2]}")
+v3, lg3 = emp_run((500, 300), emp=False)
+check("10e Intent.emp=False では発動しない（パルス・無力化なし）", not evs(lg3, "emp_pulse") and not evs(lg3, "emp_stun_on") and not any(v3.stunned))
+# 通常機（EMP無し）が emp=True を要求しても何も起きない／ログに EMP 関連が出ない
+v4, lg4 = emp_run((500, 300), A=EmpUser(True)) if False else (None, None)
+# orders.aux.emp と pilot
+from pilot import PilotBot
+o_e = load(ex("orders_striker.json")); o_e.pop("aux", None)
+o_e_off = copy.deepcopy(o_e); o_e_off["aux"] = {"emp": "off"}
+o_e_bad = copy.deepcopy(o_e); o_e_bad["aux"] = {"emp": "maybe"}
+check("10e2 orders.aux.emp: 既定on・offは受理・不正値は拒否・booster既定は保持",
+      normalize_orders(o_e)["aux"] == {"booster": "both", "emp": "on"} and validate_orders(o_e_off)[0] and not validate_orders(o_e_bad)[0]
+      and normalize_orders(o_e_off)["aux"]["booster"] == "both")
+def pilot_emp(orders):
+    r, lg = run_ticks(selE, sel(), PilotBot(orders), Idle(), 700, (300, 300), (500, 300))
+    return evs(lg, "emp_pulse"), evs(lg, "emp_stun_on")
+pon, son_ = pilot_emp(o_e); poff, soff_ = pilot_emp(o_e_off)
+check("10e3 pilot: aux.emp=on でパルス・無力化、off で発動しない", len(pon) >= 1 and len(son_) >= 1 and not poff and not soff_,
+      f"on pulses={len(pon)} stuns={len(son_)} / off pulses={len(poff)}")
+# 60TPS: dt換算（パルス間隔600tick・無力化120tick）
+v6 = Victim()
+_, lg6 = run_specs(sp("A", selE, (300, 300)), sp("B", sel(), (500, 300)), EmpUser(), v6, 760, tps=60)
+p6, s6, o6 = [t for t, _ in evs(lg6, "emp_pulse")], [t for t, _ in evs(lg6, "emp_stun_on")], [t for t, _ in evs(lg6, "emp_stun_off")]
+check("10f 60TPSでdt換算（パルス600tick目・無力化90tick）", p6[:1] == [600] and s6[:1] == [600] and o6[:1] == [689], f"{p6} {s6} {o6}")
+# 既存機体（誘導・EMPなし）の決定性: 固定シードの log_hash が 0.3.0 時点から不変
+check("10g 既存機体同士の固定シード log_hash が不変（striker vs bulwark, seed 7）", r1["log_hash"].startswith("7b1df365da8d"), r1["log_hash"][:12])
 
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)

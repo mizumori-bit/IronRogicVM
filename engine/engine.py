@@ -14,7 +14,7 @@ import random
 from dataclasses import dataclass, field
 
 from build import resolve_spec
-from effects import (boosted, booster_advance, booster_try_activate,
+from effects import (aux_fx, boosted, booster_advance, booster_try_activate,
                      effective_scan_range, repair_amount)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -59,6 +59,7 @@ class Intent:
     gun_turn_rate: float = 0.0
     radar_turn_rate: float = 0.0
     fire: float = 0.0             # >0: fire with this power (clamped to firepower_max)
+    emp: bool = True              # False: EMPパルスを止める（装備していなければ無関係。orders aux.emp=off）
     booster: bool = False         # True: ブースター発動を要求（装備・エネルギー・クールダウンはエンジンが判定）
 
 
@@ -97,6 +98,8 @@ class _Bot:
     dmg_to: dict = field(default_factory=dict)   # (kind) -> damage dealt to enemy this round
     boost: dict = field(default_factory=lambda: {"left": 0.0, "cd": 0.0})   # ブースター残り/クールダウン（base tick）
     repaired: float = 0.0      # このラウンドの自己修復合計
+    emp_cd: float = 0.0        # 次のEMPパルスまで（base tick）
+    stun: float = 0.0          # EMP無力化の残り（base tick）。>0 の間はスキャン・発射不可
 
 
 class Engine:
@@ -161,6 +164,7 @@ class Engine:
             b = _Bot(i, spec.get("name", f"bot{i+1}"), m)
             b.hp = m["energy_max"]        # 機体キー energy_max = HP最大（旧名）
             b.energy = m["en_max"]
+            b.emp_cd = aux_fx(m)["emp"]["interval"] if aux_fx(m).get("emp") else 0.0
             b.heat = P["initial_gun_heat"] if m["gun_heat_model"] == "legacy" else 0.0
             b.sc = {"bullet_damage": 0.0, "ram_damage": 0.0, "survival": 0.0,
                     "last_survivor": 0.0, "bullet_kill_bonus": 0.0, "ram_kill_bonus": 0.0}
@@ -187,6 +191,7 @@ class Engine:
               "shot_speed": self.bullet_speed(b.m, b.m["firepower_max"]),
               **boosted(b.m, b.boost["left"] > 0),
               "booster_active": b.boost["left"] > 0, "booster_cooldown": b.boost["cd"],
+              "emp_stunned": b.stun > 0, "emp_stun_left": b.stun,
               # 機体キー energy_max(=HP最大) を上書きするため、必ず展開の後ろに置く
               "hp": b.hp, "hp_max": b.m["energy_max"],
               "energy": b.energy, "energy_max": b.m["en_max"]}     # energy 系は EN
@@ -212,10 +217,26 @@ class Engine:
             for b in bots:
                 b.events = []
                 b.scan = None
+            # 1b. EMP: 装備機は emp_interval ごとにパルス。範囲内の敵を emp_duration 無力化（スキャン・発射不可）
+            for b, it in zip(bots, intents):
+                emp = aux_fx(b.m).get("emp")
+                if not emp or not b.alive:
+                    continue
+                b.emp_cd = max(0.0, b.emp_cd - dt)
+                if b.emp_cd <= 1e-9 and it.emp:
+                    b.emp_cd = emp["interval"]
+                    o = bots[1 - b.idx]
+                    hit = o.alive and math.hypot(o.x - b.x, o.y - b.y) <= emp["range"]
+                    self._ev.append({"type": "emp_pulse", "bot": b.idx + 1, "hit": bool(hit)})
+                    if hit:
+                        if o.stun <= 0:
+                            self._ev.append({"type": "emp_stun_on", "bot": o.idx + 1, "duration": emp["duration"]})
+                        o.stun = max(o.stun, emp["duration"])    # 重ねがけは残り時間の長い方
+                        o.events.append({"type": "emp_stunned", "duration": emp["duration"]})
             # 2. fire (uses start-of-tick gun angle/position)
             for b, it in zip(bots, intents):
                 p = min(max(float(it.fire), 0.0), b.m["firepower_max"])
-                if p >= P["min_power"] and b.alive and b.heat <= 0 and b.cd <= 0 \
+                if p >= P["min_power"] and b.alive and b.stun <= 0 and b.heat <= 0 and b.cd <= 0 \
                         and b.energy >= p * b.m["fire_cost_mult"]:
                     b.energy -= p * b.m["fire_cost_mult"]
                     if b.m["gun_heat_model"] == "legacy":
@@ -225,14 +246,18 @@ class Engine:
                     d = norm360(b.gun + spread_rng.uniform(-sp, sp)) if sp > 0 else b.gun
                     self._stats["shots"][b.idx] += 1
                     bullets.append({"o": b.idx, "x": b.x, "y": b.y, "dir": d, "p": p,
-                                    "v": self.bullet_speed(b.m, p), "trav": 0.0, "rng": b.m["range"]})
+                                    "v": self.bullet_speed(b.m, p), "trav": 0.0, "rng": b.m["range"],
+                                    "hm": b.m.get("homing_turn_rate", 0.0)})
             # 3. bullets fly + hit test (swept segment vs circle)
             alive_bullets = []
             for bl in bullets:
+                tgt = bots[1 - bl["o"]]
+                if bl["hm"] > 0 and tgt.alive:      # 誘導: 敵の現在位置へ最大 hm*dt だけ進路を曲げる（撃破済みなら直進）
+                    want = norm180(dir_to(bl["x"], bl["y"], tgt.x, tgt.y) - bl["dir"])
+                    bl["dir"] = norm360(bl["dir"] + _clamp(want, -bl["hm"] * dt, bl["hm"] * dt))
                 step = bl["v"] * dt
                 nx = bl["x"] + step * math.sin(math.radians(bl["dir"]))
                 ny = bl["y"] + step * math.cos(math.radians(bl["dir"]))
-                tgt = bots[1 - bl["o"]]
                 hit = tgt.alive and _seg_hits_circle(bl["x"], bl["y"], nx, ny, tgt.x, tgt.y, tgt.m["radius"])
                 if hit:
                     sh = bots[bl["o"]]
@@ -305,7 +330,7 @@ class Engine:
                 b.cd = max(0.0, b.cd - dt)
             for b, orad in zip(bots, old_radar):
                 o = bots[1 - b.idx]
-                if not (b.alive and o.alive):
+                if not (b.alive and o.alive) or b.stun > 0:    # EMP無力化中はスキャン不可
                     continue
                 dist = math.hypot(o.x - b.x, o.y - b.y)
                 if dist > effective_scan_range(b.m, o.m):      # sensor range: only enemies inside are detected
@@ -322,6 +347,12 @@ class Engine:
                               "radius": Ro}
                     self._stats["scan_ticks"][b.idx] += 1
                     b.events.append({"type": "scanned_bot", **b.scan})
+            for b in bots:      # EMP無力化の残りを進める（スキャン判定の後。パルスtickから duration tick 分だけ無力）
+                if b.stun > 0:
+                    b.stun = max(0.0, b.stun - dt)
+                    if b.stun <= 1e-9:
+                        b.stun = 0.0
+                        self._ev.append({"type": "emp_stun_off", "bot": b.idx + 1})
             # 5b. 自己修復（生存中のみ。ラウンド総量上限あり）
             for b in bots:
                 if b.alive and b.hp > 1e-9:

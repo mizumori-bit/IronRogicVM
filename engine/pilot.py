@@ -115,6 +115,7 @@ class PilotBot(RefAIBot):
         if not fresh:
             self.rows["2:search"] += 1
             it.radar_turn_rate = 1e9
+            it.emp = od["aux"]["emp"] == "on"
             it.turn_rate = pc["search_turn_rate"]
             it.target_speed = pc["search_speed"]
             self._avoid_walls(it, me)
@@ -168,6 +169,9 @@ class PilotBot(RefAIBot):
                 self._avoid_walls(it, me)
         if retreating:
             self._avoid_walls(it, me)
+
+        # ---- 補助: EMP（装備・間隔・射程の判定はエンジン側。ここは on/off だけ伝える）
+        it.emp = od["aux"]["emp"] == "on"
 
         # ---- 補助: ブースター発動要求（装備・エネルギー・クールダウンの判定はエンジン側）
         bm = od["aux"]["booster"]

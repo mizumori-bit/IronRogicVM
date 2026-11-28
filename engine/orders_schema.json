@@ -34,7 +34,8 @@
       "hold_when_energy_below_pct": {"type": "number", "min": 0, "max": 50, "default": 10, "doc": "自EN(%)（エネルギー残量）がこれ未満なら撃たない"}
     }},
     "aux": {"type": "object", "doc": "補助装備の使い方（装備していなければ無視される）", "fields": {
-      "booster": {"type": "enum", "values": ["off", "chase", "retreat", "both"], "default": "both", "doc": "ブースターの発動条件。chase=敵を捕捉中で距離が target_distance.max より遠いとき / retreat=後退判断中 / both=どちらでも / off=使わない"}
+      "booster": {"type": "enum", "values": ["off", "chase", "retreat", "both"], "default": "both", "doc": "ブースターの発動条件。chase=敵を捕捉中で距離が target_distance.max より遠いとき / retreat=後退判断中 / both=どちらでも / off=使わない"},
+      "emp": {"type": "enum", "values": ["on", "off"], "default": "on", "doc": "EMP装置のパルス発動。on=間隔ごとに自動発動（範囲内の敵を無力化） / off=発動しない"}
     }}
   },
   "constraints": [

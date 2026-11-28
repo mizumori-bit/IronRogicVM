@@ -10,6 +10,7 @@ effect キー（equipment.json）:
   repair_per_tick, repair_round_cap      毎tick回復量（30TPS基準）と1ラウンドの総回復上限
   booster_speed_mult, booster_accel_mult, booster_duration, booster_cooldown, booster_energy_cost
   jam_scan_mult                          {スキャン側センサー名: 倍率}
+  emp_interval, emp_duration, emp_range  EMPパルスの間隔・無力化時間（30TPS基準tick）・射程。先頭の1個のみ有効
 
 同種装備を複数積んだ場合: 加算系（energy_max_bonus・repair）は合算、
 booster は先頭のみ有効、jam は倍率の小さい方を採用。
@@ -20,7 +21,7 @@ BOOST_KEYS = ("max_speed", "accel", "decel")
 
 def collect_aux_effects(aux_defs):
     """aux 定義（equipment.json の aux 項目）のリスト -> 集約した効果 dict。"""
-    fx = {"energy_max_bonus": 0.0, "cooling_bonus": 0.0, "repair": None, "booster": None, "jam_scan_mult": None}
+    fx = {"energy_max_bonus": 0.0, "cooling_bonus": 0.0, "repair": None, "booster": None, "jam_scan_mult": None, "emp": None}
     for d in aux_defs:
         e = d.get("effect")
         if not isinstance(e, dict):
@@ -39,6 +40,9 @@ def collect_aux_effects(aux_defs):
                              "duration": float(e["booster_duration"]),
                              "cooldown": float(e["booster_cooldown"]),
                              "energy_cost": float(e["booster_energy_cost"])}
+        if "emp_interval" in e and fx["emp"] is None:
+            fx["emp"] = {"interval": float(e["emp_interval"]), "duration": float(e["emp_duration"]),
+                         "range": float(e["emp_range"])}
         if "jam_scan_mult" in e:
             j = fx["jam_scan_mult"] or {}
             for sensor, mult in e["jam_scan_mult"].items():
