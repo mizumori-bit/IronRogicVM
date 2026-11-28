@@ -16,14 +16,18 @@ interface SoundSettings {
 
 function loadSettings(): SoundSettings {
   try {
-    const v = Number(window.localStorage.getItem("ironrogic-sound-vol"));
+    const raw = window.localStorage.getItem("ironrogic-sound-vol");
     const m = window.localStorage.getItem("ironrogic-sound-muted");
+    if (raw === null) {
+      return { volume: 0.5, muted: m === "1" };
+    }
+    const v = Number(raw);
     return {
-      volume: Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.6,
+      volume: Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.5,
       muted: m === "1",
     };
   } catch {
-    return { volume: 0.6, muted: false };
+    return { volume: 0.5, muted: false };
   }
 }
 

@@ -197,91 +197,6 @@
       ],
       "format": "esm"
     },
-    "../node_modules/@hatch/space-sdk/dist/saved_products_action.js": {
-      "bytes": 15088,
-      "imports": [
-        {
-          "path": "../node_modules/drizzle-orm/index.js",
-          "kind": "import-statement",
-          "original": "drizzle-orm"
-        },
-        {
-          "path": "../node_modules/@hatch/space-sdk/dist/saved_product_lists.js",
-          "kind": "import-statement",
-          "original": "./saved_product_lists"
-        },
-        {
-          "path": "../node_modules/@hatch/space-sdk/dist/server-contract.js",
-          "kind": "import-statement",
-          "original": "./server-contract"
-        }
-      ],
-      "format": "esm"
-    },
-    "../node_modules/@hatch/space-sdk/dist/server-contract.js": {
-      "bytes": 4743,
-      "imports": [
-        {
-          "path": "../node_modules/zod/index.js",
-          "kind": "import-statement",
-          "original": "zod"
-        }
-      ],
-      "format": "esm"
-    },
-    "../node_modules/@hatch/space-sdk/dist/saved_product_lists.js": {
-      "bytes": 4095,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "../node_modules/drizzle-orm/table.utils.js": {
-      "bytes": 109,
-      "imports": [
-      ],
-      "format": "esm"
-    },
-    "../node_modules/drizzle-orm/sql/sql.js": {
-      "bytes": 12420,
-      "imports": [
-        {
-          "path": "../node_modules/drizzle-orm/entity.js",
-          "kind": "import-statement",
-          "original": "../entity.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/pg-core/columns/enum.js",
-          "kind": "import-statement",
-          "original": "../pg-core/columns/enum.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/subquery.js",
-          "kind": "import-statement",
-          "original": "../subquery.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/tracing.js",
-          "kind": "import-statement",
-          "original": "../tracing.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/view-common.js",
-          "kind": "import-statement",
-          "original": "../view-common.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/column.js",
-          "kind": "import-statement",
-          "original": "../column.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/table.js",
-          "kind": "import-statement",
-          "original": "../table.js"
-        }
-      ],
-      "format": "esm"
-    },
     "../node_modules/drizzle-orm/sqlite-core/foreign-keys.js": {
       "bytes": 1917,
       "imports": [
@@ -335,40 +250,88 @@
       ],
       "format": "esm"
     },
-    "../node_modules/drizzle-orm/sql/expressions/select.js": {
-      "bytes": 203,
+    "../node_modules/@hatch/space-sdk/dist/saved_products_action.js": {
+      "bytes": 15088,
       "imports": [
         {
-          "path": "../node_modules/drizzle-orm/sql/sql.js",
+          "path": "../node_modules/drizzle-orm/index.js",
           "kind": "import-statement",
-          "original": "../sql.js"
+          "original": "drizzle-orm"
+        },
+        {
+          "path": "../node_modules/@hatch/space-sdk/dist/saved_product_lists.js",
+          "kind": "import-statement",
+          "original": "./saved_product_lists"
+        },
+        {
+          "path": "../node_modules/@hatch/space-sdk/dist/server-contract.js",
+          "kind": "import-statement",
+          "original": "./server-contract"
         }
       ],
       "format": "esm"
     },
-    "../node_modules/drizzle-orm/sql/expressions/conditions.js": {
-      "bytes": 4573,
+    "../node_modules/@hatch/space-sdk/dist/server-contract.js": {
+      "bytes": 4743,
       "imports": [
         {
-          "path": "../node_modules/drizzle-orm/column.js",
+          "path": "../node_modules/zod/index.js",
           "kind": "import-statement",
-          "original": "../../column.js"
-        },
+          "original": "zod"
+        }
+      ],
+      "format": "esm"
+    },
+    "../node_modules/@hatch/space-sdk/dist/saved_product_lists.js": {
+      "bytes": 4095,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "../node_modules/drizzle-orm/sql/sql.js": {
+      "bytes": 12420,
+      "imports": [
         {
           "path": "../node_modules/drizzle-orm/entity.js",
           "kind": "import-statement",
-          "original": "../../entity.js"
+          "original": "../entity.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/pg-core/columns/enum.js",
+          "kind": "import-statement",
+          "original": "../pg-core/columns/enum.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/subquery.js",
+          "kind": "import-statement",
+          "original": "../subquery.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/tracing.js",
+          "kind": "import-statement",
+          "original": "../tracing.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/view-common.js",
+          "kind": "import-statement",
+          "original": "../view-common.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/column.js",
+          "kind": "import-statement",
+          "original": "../column.js"
         },
         {
           "path": "../node_modules/drizzle-orm/table.js",
           "kind": "import-statement",
-          "original": "../../table.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/sql/sql.js",
-          "kind": "import-statement",
-          "original": "../sql.js"
+          "original": "../table.js"
         }
+      ],
+      "format": "esm"
+    },
+    "../node_modules/drizzle-orm/table.utils.js": {
+      "bytes": 109,
+      "imports": [
       ],
       "format": "esm"
     },
@@ -529,6 +492,43 @@
       ],
       "format": "esm"
     },
+    "../node_modules/drizzle-orm/sql/expressions/select.js": {
+      "bytes": 203,
+      "imports": [
+        {
+          "path": "../node_modules/drizzle-orm/sql/sql.js",
+          "kind": "import-statement",
+          "original": "../sql.js"
+        }
+      ],
+      "format": "esm"
+    },
+    "../node_modules/drizzle-orm/sql/expressions/conditions.js": {
+      "bytes": 4573,
+      "imports": [
+        {
+          "path": "../node_modules/drizzle-orm/column.js",
+          "kind": "import-statement",
+          "original": "../../column.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/entity.js",
+          "kind": "import-statement",
+          "original": "../../entity.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/table.js",
+          "kind": "import-statement",
+          "original": "../../table.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/sql/sql.js",
+          "kind": "import-statement",
+          "original": "../sql.js"
+        }
+      ],
+      "format": "esm"
+    },
     "../node_modules/zod/index.js": {
       "bytes": 121,
       "imports": [
@@ -541,38 +541,6 @@
           "path": "../node_modules/zod/v4/classic/external.js",
           "kind": "import-statement",
           "original": "./v4/classic/external.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "../node_modules/drizzle-orm/pg-core/columns/enum.js": {
-      "bytes": 2494,
-      "imports": [
-        {
-          "path": "../node_modules/drizzle-orm/entity.js",
-          "kind": "import-statement",
-          "original": "../../entity.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/pg-core/columns/common.js",
-          "kind": "import-statement",
-          "original": "./common.js"
-        }
-      ],
-      "format": "esm"
-    },
-    "../node_modules/drizzle-orm/tracing.js": {
-      "bytes": 898,
-      "imports": [
-        {
-          "path": "../node_modules/drizzle-orm/tracing-utils.js",
-          "kind": "import-statement",
-          "original": "./tracing-utils.js"
-        },
-        {
-          "path": "../node_modules/drizzle-orm/version.js",
-          "kind": "import-statement",
-          "original": "./version.js"
         }
       ],
       "format": "esm"
@@ -613,15 +581,35 @@
       ],
       "format": "esm"
     },
-    "../node_modules/drizzle-orm/tracing-utils.js": {
-      "bytes": 113,
+    "../node_modules/drizzle-orm/pg-core/columns/enum.js": {
+      "bytes": 2494,
       "imports": [
+        {
+          "path": "../node_modules/drizzle-orm/entity.js",
+          "kind": "import-statement",
+          "original": "../../entity.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/pg-core/columns/common.js",
+          "kind": "import-statement",
+          "original": "./common.js"
+        }
       ],
       "format": "esm"
     },
-    "../node_modules/drizzle-orm/version.js": {
-      "bytes": 150,
+    "../node_modules/drizzle-orm/tracing.js": {
+      "bytes": 898,
       "imports": [
+        {
+          "path": "../node_modules/drizzle-orm/tracing-utils.js",
+          "kind": "import-statement",
+          "original": "./tracing-utils.js"
+        },
+        {
+          "path": "../node_modules/drizzle-orm/version.js",
+          "kind": "import-statement",
+          "original": "./version.js"
+        }
       ],
       "format": "esm"
     },
@@ -829,6 +817,18 @@
           "kind": "import-statement",
           "original": "./schemas.js"
         }
+      ],
+      "format": "esm"
+    },
+    "../node_modules/drizzle-orm/tracing-utils.js": {
+      "bytes": 113,
+      "imports": [
+      ],
+      "format": "esm"
+    },
+    "../node_modules/drizzle-orm/version.js": {
+      "bytes": 150,
+      "imports": [
       ],
       "format": "esm"
     },

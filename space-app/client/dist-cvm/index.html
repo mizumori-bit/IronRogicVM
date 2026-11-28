@@ -15731,15 +15731,20 @@ var Og = {
   };
 function l2() {
   try {
-    let t = Number(window.localStorage.getItem("ironrogic-sound-vol")),
+    let t = window.localStorage.getItem("ironrogic-sound-vol"),
       e = window.localStorage.getItem("ironrogic-sound-muted");
+    if (t === null) return {
+      volume: 0.5,
+      muted: e === "1"
+    };
+    let a = Number(t);
     return {
-      volume: Number.isFinite(t) && t >= 0 && t <= 1 ? t : 0.6,
+      volume: Number.isFinite(a) && a >= 0 && a <= 1 ? a : 0.5,
       muted: e === "1"
     };
   } catch {
     return {
-      volume: 0.6,
+      volume: 0.5,
       muted: !1
     };
   }

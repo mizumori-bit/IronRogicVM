@@ -1,7 +1,7 @@
 {
   "ok": true,
-  "audited_at_ms": 1795857365654,
-  "audit_dir": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T09-15-42Z-325619489",
-  "rendered_data_digest": "7c57dee39c140bdf1633d24c518d0a273fe09b4657e2369d9c097597dd128044",
+  "audited_at_ms": 1795857760298,
+  "audit_dir": "/home/hatch/workspace/ts-spaces/ironrogicvm-robi/audits/2026-11-28T09-22-27Z-226536991",
+  "rendered_data_digest": "3d68aeab2b5e08144d10da8fd26f32e2b22a9fa8469a370e2dbeecf9256165fe",
   "rendered_blob_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }

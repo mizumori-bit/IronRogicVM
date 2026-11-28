@@ -140,6 +140,14 @@
 - **再生**: App の playReplay が detail の ticks とメタ情報を Battle へ渡す。BattleScreen は既存の分岐どおり ticks があれば TickBattleScreen（完全再生）、無ければ LegacyBattleScreen（模式再生）にフォールバック。旧リプレイ9件は移行なしで従来どおり。
 - **検証済み**（sandbox）: startSearch→beginBattle（ticksCompact、dc/z/ev 付き3フレーム）→completeBattle でリプレイ id=10 に tick 保存、getReplay で tick・メタ情報が往復すること、listReplays で hasTicks=true（新規）/ false（既存9件）を確認。旧リプレイ id=9 は ticks=null で返り模式再生フォールバックが維持される。
 
+## デフォルト音量を 50% に変更（2026-11-28 追記）
+- `SoundOnOFFあるしデフォの音量は50％あっていいな。` (verbatim edit request)
+- **変更**: client/src/sound.ts の loadSettings で、localStorage に保存済み音量が無い（または不正な）場合の既定値を 0.6 → 0.5 に変更（例外時のフォールバックも同じく 0.5）。保存済み音量がある場合は従来どおりその値を使う。ミュート・マスターゲイン（volume × 0.7）・スライダーの挙動は変更なし。
+
+## デフォルト音量 50% のバグ修正（2026-11-28 追記）
+- `デフォルト音量50%の修正：client/src/sound.ts の loadSettings() で、localStorage に保存値が無い場合（getItem が null を返す）に Number(null)=0 が採用されて音量0になってしまうバグを直す。数値化の前に null を判定し、未保存時は 0.5 を返すこと。保存済み値がある場合は従来どおりその値を使う。` (verbatim edit request)
+- **修正**: loadSettings で getItem の戻り値を先に null 判定し、未保存時は 0.5 を返す。保存済み値がある場合は Number 化して従来どおり範囲チェック（0..1・有限）を通す。例外時フォールバックも 0.5 のまま。
+
 ## Long-term data behavior
 - **Refresh policy**: スケジュールなし。画面状態（待機/募集中/キャンセル待ち/対戦中）はDBが正本で、クライアントはポーリングで追随する。Muse（エージェント）は listRequests で未処理の募集依頼/キャンセル告知を確認し、beginBattle / returnToLobby アクションで画面を遷移させる。
 - **Growth**: replays と outbox（Muse宛依頼キュー）は対戦・募集のたびに増える。loadouts はユーザーが保存した分だけ。
