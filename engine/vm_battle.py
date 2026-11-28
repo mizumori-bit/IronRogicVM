@@ -4,6 +4,8 @@
   vm_battle.py make-package <name> <build.json> <orders.json> [--seed N] [--out pkg.json]
   vm_battle.py fight <pkgA.json> <pkgB.json> [--rounds 3] [--tps 30] [--me <name>]
   vm_battle.py status <name>
+  vm_battle.py shop <name>
+  vm_battle.py buy <name> <品名>
 
 プレイヤー保存先は players/（環境変数 IRVM_PLAYERS_DIR で変更可）。
 """
@@ -27,6 +29,13 @@ OLD_ENGINE_VERSION = "0.1.0"
 INIT_RATING = 1500.0
 K = 32.0
 NAME_RE = r"[\w\-]{1,32}"
+# 通貨（--me の fight で加算）。根拠は RESULTS_VM11.md
+CUR_PARTICIPATE = 10     # 参加（勝敗問わず）
+CUR_WIN = 3              # 勝利ボーナス（引き分けは CUR_DRAW）
+CUR_DRAW = 1
+CUR_SCORE_PER = 100      # 自スコア CUR_SCORE_PER ごとに +1
+CUR_SCORE_CAP = 6
+EQUIP_TABLES = ("frames", "armors", "engines", "weapons", "sensors", "generators", "aux")
 HASH_ROUND = 6   # ログハッシュ前に全 float を小数6桁へ丸める
 
 
@@ -55,7 +64,14 @@ def load_json(path):
 
 
 # ---------------------------------------------------------------- 検証
-def validate_build(build):
+def shop_items(equip=None):
+    """shop 品の {名前: 価格}。"""
+    equip = equip or load_equipment()
+    return {n: int(d["shop"]["price"]) for t in EQUIP_TABLES for n, d in equip.get(t, {}).items()
+            if isinstance(d, dict) and isinstance(d.get("shop"), dict)}
+
+
+def validate_build(build, owner=None):
     if isinstance(build, dict) and isinstance(build.get("build"), dict):
         build = build["build"]
     if not isinstance(build, dict):
@@ -76,6 +92,13 @@ def validate_build(build):
     r = build_machine({k: build[k] for k in build if k in allowed}, load_equipment(), load_config())
     if not r["ok"]:
         raise VMError("build 不正: " + "; ".join(r["errors"]))
+    if owner is not None:
+        shop = shop_items()
+        used = [r["selection"].get(k) for k in ("frame", "armor", "engine", "weapon", "sensor", "generator")]
+        used += list(r["selection"].get("aux", []))
+        missing = sorted({n for n in used if n in shop} - set(load_player(owner)["owned"]))
+        if missing:
+            raise VMError(f"未所有のショップ品: {', '.join(missing)}（vm_battle.py buy {owner} <品名> で購入）")
     return r["selection"]
 
 
@@ -95,9 +118,10 @@ def player_path(name):
 
 def load_player(name):
     p = player_path(name)
-    if os.path.exists(p):
-        return load_json(p)
-    return {"name": name, "rating": INIT_RATING, "wins": 0, "losses": 0, "draws": 0, "battles": 0}
+    pl = load_json(p) if os.path.exists(p) else {"name": name, "rating": INIT_RATING, "wins": 0, "losses": 0, "draws": 0, "battles": 0}
+    pl.setdefault("currency", 0)     # 旧ファイルの補完（値は変えない）
+    pl.setdefault("owned", [])
+    return pl
 
 
 def save_player(pl):
@@ -141,7 +165,7 @@ def make_package(name, build, orders, seed=1, rating=None):
         raise VMError("seed は整数")
     if not (isinstance(build, dict) and build.get("generator")):
         raise VMError("新規パッケージは generator の明示指定が必須（旧パッケージの無償互換は fight 時のみ）")
-    return {"format": FORMAT, "engine_version": ENGINE_VERSION, "name": name, "build": validate_build(build),
+    return {"format": FORMAT, "engine_version": ENGINE_VERSION, "name": name, "build": validate_build(build, owner=name),
             "orders": validate_orders_or_die(orders),
             "rating": float(load_player(name)["rating"] if rating is None else rating), "seed": seed}
 
@@ -245,9 +269,36 @@ def fight(pa, pb, rounds=3, tps=30, me=None, space_dir=None):
         pl["rating"] = (ra, rb)[i] + (da, db)[i]
         pl["battles"] += 1
         pl["wins" if w == i + 1 else "draws" if w is None else "losses"] += 1
+        bd = {"participation": CUR_PARTICIPATE,
+              "result": CUR_WIN if w == i + 1 else CUR_DRAW if w is None else 0,
+              "score": min(CUR_SCORE_CAP, int(result["scores"][i] // CUR_SCORE_PER))}
+        earned = sum(bd.values())
+        pl["currency"] += earned
         save_player(pl)
         out["rating_updated"] = me
+        out["currency"] = {"earned": earned, "breakdown": bd, "balance": pl["currency"]}
     return out
+
+
+# ---------------------------------------------------------------- ショップ
+def shop_view(name):
+    pl, shop = load_player(name), shop_items()
+    return {"name": name, "currency": pl["currency"], "owned": pl["owned"],
+            "available": {n: p for n, p in shop.items() if n not in pl["owned"]}}
+
+
+def buy(name, item):
+    pl, shop = load_player(name), shop_items()
+    if item not in shop:
+        raise VMError(f"ショップに無い品: {item!r}（品: {', '.join(shop) or 'なし'}）")
+    if item in pl["owned"]:
+        raise VMError(f"購入済み: {item}")
+    if pl["currency"] < shop[item]:
+        raise VMError(f"残高不足: {item} は {shop[item]}、残高 {pl['currency']}")
+    pl["currency"] -= shop[item]
+    pl["owned"].append(item)
+    save_player(pl)
+    return pl
 
 
 # ---------------------------------------------------------------- CLI
@@ -262,6 +313,8 @@ def main(argv=None):
     f.add_argument("--rounds", type=int, default=3); f.add_argument("--tps", type=int, default=30)
     f.add_argument("--me"); f.add_argument("--space-dir")
     s = sub.add_parser("status"); s.add_argument("name")
+    sh = sub.add_parser("shop"); sh.add_argument("name")
+    by = sub.add_parser("buy"); by.add_argument("name"); by.add_argument("item")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "make-package":
@@ -276,6 +329,11 @@ def main(argv=None):
         elif a.cmd == "fight":
             out = fight(load_package(a.pkg_a), load_package(a.pkg_b), a.rounds, a.tps, a.me, a.space_dir)
             print(json.dumps(out, ensure_ascii=False, indent=1))
+        elif a.cmd == "shop":
+            print(json.dumps(shop_view(a.name), ensure_ascii=False, indent=1))
+        elif a.cmd == "buy":
+            pl = buy(a.name, a.item)
+            print(f"bought {a.item}: 残高 {pl['currency']}")
         else:
             print(json.dumps(load_player(a.name), ensure_ascii=False, indent=1))
     except VMError as e:

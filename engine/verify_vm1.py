@@ -450,5 +450,41 @@ check("10f 60TPSでdt換算（パルス600tick目・無力化90tick）", p6[:1] 
 # 既存機体（誘導・EMPなし）の決定性: 固定シードの log_hash が 0.3.0 時点から不変
 check("10g 既存機体同士の固定シード log_hash が不変（striker vs bulwark, seed 7）", r1["log_hash"].startswith("7b1df365da8d"), r1["log_hash"][:12])
 
+# 11. ショップ・通貨（VM11）
+print("--- 11 shop/currency")
+SH = "簡易ジャマー"
+cur0 = {n: (load(PL(n))["currency"] if os.path.exists(PL(n)) else 0) for n in ("striker", "bulwark")}
+ra_ = json.loads(cli("fight", P("a.json"), P("b.json"), "--me", "striker")[1]); rb_ = json.loads(cli("fight", P("a.json"), P("b.json"), "--me", "bulwark")[1])
+gw, gl = load(PL("striker"))["currency"] - cur0["striker"], load(PL("bulwark"))["currency"] - cur0["bulwark"]
+check("11a 勝者・敗者とも currency 増加（敗者も参加分以上、勝利ボーナスは参加分の半分未満）",
+      ra_["winner"] == "striker" and vm.CUR_PARTICIPATE <= gl < gw < gl * 2 and vm.CUR_WIN < vm.CUR_PARTICIPATE / 2 + 1,
+      f"win=+{gw} lose=+{gl} {ra_['currency']['breakdown']}")
+shop_b = load(ex("build_striker.json")); shop_b["aux"] = [SH]; shop_b["sensor"] = "簡易"
+dump(shop_b, P("shop_build.json"))
+rc, _, err = cli("make-package", "striker", P("shop_build.json"), ex("orders_striker.json"), "--out", P("s.json"))
+check("11b 未所有 shop 品を含む build は make-package 拒否", rc != 0 and "未所有" in err and not os.path.exists(P("s.json")), err.strip()[:80])
+pl_ = load(PL("striker")); pl_["currency"] = 5; dump(pl_, PL("striker"))
+rc, _, err = cli("buy", "striker", SH)
+check("11d 残高不足の buy は拒否（残高不変）", rc != 0 and load(PL("striker"))["currency"] == 5 and SH not in load(PL("striker"))["owned"], err.strip())
+check("11d2 存在しない品の buy は拒否", cli("buy", "striker", "なんでもない")[0] != 0)
+pl_ = load(PL("striker")); pl_["currency"] = 100; dump(pl_, PL("striker"))
+rc, _, _ = cli("buy", "striker", SH)
+pl_ = load(PL("striker"))
+check("11c buy: 残高が価格分減り owned に入る", rc == 0 and pl_["currency"] == 100 - vm.shop_items()[SH] and SH in pl_["owned"], str(pl_["currency"]))
+check("11c2 購入済みの再 buy は拒否", cli("buy", "striker", SH)[0] != 0)
+rc, _, err = cli("make-package", "striker", P("shop_build.json"), ex("orders_striker.json"), "--seed", "7", "--out", P("s.json"))
+check("11c3 購入後は make-package が通り、fight も動く", rc == 0 and cli("fight", P("s.json"), P("b.json"))[0] == 0, err.strip())
+rc, o, _ = cli("shop", "striker")
+sj = json.loads(o)
+check("11f shop/status 出力に currency・owned・価格一覧", sj["owned"] == [SH] and "currency" in sj and "currency" in json.loads(cli("status", "striker")[1]) and "owned" in json.loads(cli("status", "striker")[1]))
+dump({"name": "oldtimer", "rating": 1500.0, "wins": 0, "losses": 0, "draws": 0, "battles": 0}, PL("oldtimer"))
+rc, o, _ = cli("status", "oldtimer")
+oj = json.loads(o)
+check("11e 旧 players ファイル（currency 無し）が既定値で補完される", rc == 0 and oj["currency"] == 0 and oj["owned"] == [] and "currency" not in load(PL("oldtimer")))
+dump(load(P("a.json")) | {"name": "oldtimer"}, P("o.json"))
+rc, o, _ = cli("fight", P("o.json"), P("b.json"), "--me", "oldtimer")
+check("11e2 旧ファイルで fight --me が動き通貨が付く", rc == 0 and load(PL("oldtimer"))["currency"] >= vm.CUR_PARTICIPATE)
+check("11g 既存の決定性: log_hash 不変（shop追加後も striker vs bulwark seed 7）", r1["log_hash"].startswith("7b1df365da8d"))
+
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)
