@@ -33,6 +33,14 @@
       "power_far": {"type": "number", "min": 0.1, "max": 3.0, "default": 1.0, "doc": "遠距離の火力"},
       "hold_when_energy_below_pct": {"type": "number", "min": 0, "max": 50, "default": 10, "doc": "自EN(%)（エネルギー残量）がこれ未満なら撃たない"}
     }},
+    "cover": {"type": "object", "doc": "遮蔽物（マップに遮蔽物がある場合のみ有効。無いマップでは無視）", "fields": {
+      "avoid_obstacles": {"type": "bool", "default": true, "doc": "障害物回避＋経路探索（遮蔽物の裏の敵へ回り込む）を使うか。falseだと回避も経路探索も遮蔽物戦術(use_cover)も無効（遮蔽物には当たって滑るだけ）"},
+      "use_cover": {"type": "enum", "values": ["off", "opportunistic", "defensive", "aggressive"], "default": "opportunistic", "doc": "off=戦術利用なし / opportunistic=射線が遮られた・被弾が続くとき近くの遮蔽物の裏へ寄る / defensive=常に遮蔽物の影に隠れ、顔を出して(peek)撃つ / aggressive=遮蔽物から遮蔽物へ渡って敵へ接近"},
+      "cover_distance": {"type": "number", "min": 60, "max": 500, "default": 180, "doc": "遮蔽物の裏で待つ位置（遮蔽物の縁から敵と反対側へ何px離れるか）"},
+      "peek_distance": {"type": "number", "min": 20, "max": 300, "default": 80, "doc": "射線を通すとき、影の縁からさらに何px横へ出るか"},
+      "flank_preference": {"type": "number", "min": 0, "max": 1, "default": 0.5, "doc": "回り込む側の傾向。0.5=中立（近い側）/ 1=敵から見て左回り・左から顔を出す / 0=右回り・右から"},
+      "cover_patience": {"type": "int", "min": 5, "max": 600, "default": 60, "doc": "遮蔽物の付近で待ち続ける最大tick数（30TPS換算）。超えたら一定時間は通常の移動に戻る"}
+    }},
     "aux": {"type": "object", "doc": "補助装備の使い方（装備していなければ無視される）", "fields": {
       "booster": {"type": "enum", "values": ["off", "chase", "retreat", "both"], "default": "both", "doc": "ブースターの発動条件。chase=敵を捕捉中で距離が target_distance.max より遠いとき / retreat=後退判断中 / both=どちらでも / off=使わない"},
       "emp": {"type": "enum", "values": ["on", "off"], "default": "on", "doc": "EMP装置のパルス発動。on=間隔ごとに自動発動（範囲内の敵を無力化） / off=発動しない"}

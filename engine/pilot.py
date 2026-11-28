@@ -16,6 +16,7 @@ from collections import Counter
 
 from bots import RefAIBot, WALL_MARGIN  # noqa: F401  (補助関数 _steer/_orbit/_wall/_predict を流用)
 import maps as mp
+from nav import NavGraph
 from engine import Intent, dir_to, norm180
 from orders import normalize_orders
 
@@ -41,6 +42,216 @@ class PilotBot(RefAIBot):
     def on_round_start(self, rnd, idx, machine):
         super().on_round_start(rnd, idx, machine)
         self.retreating = False
+        self.graph = None                 # NavGraph（遮蔽物ありマップで初回に作る）
+        self.nav_path, self.nav_goal = [], None
+        self.nav_need = True
+        self.nav_ref, self.nav_ref_tick = None, 0
+        self.start_pos = None
+        self.patrol_idx, self.hunt_dead_turn = 0, None
+        self.cv = None                    # 遮蔽物戦術の状態（plan/state/待機tick…）
+        self.cover_off_until = -1
+        self.opp_until = -1
+        self.last_fire_tick = -10 ** 9
+
+    # --------------------------------------------------------------- 経路探索
+    def _goto(self, it, me, tick, k, goal, frac=None):
+        """目的地 goal へ向かう（遮蔽物があれば経由点経由）。到着（目的地の hunt/arrive 内）なら True。"""
+        pc, g = self.pc, self.graph
+        cv = self.orders["cover"]
+        flank = (cv["flank_preference"] - 0.5) * 2.0
+        if self.nav_goal is None or math.hypot(goal[0] - self.nav_goal[0], goal[1] - self.nav_goal[1]) > pc["nav_goal_move"]:
+            self.nav_need = True          # 敵の最終確認位置（目的地）が大きく変わった
+        if self.nav_path:
+            wx, wy = self.nav_path[0]
+            d = math.hypot(wx - me["x"], wy - me["y"])
+            if len(self.nav_path) > 1 and d < pc["nav_arrive"]:
+                self.nav_need = True      # 経由点に到着
+            elif self.nav_ref is None or d < self.nav_ref - pc["nav_stall_progress"]:
+                self.nav_ref, self.nav_ref_tick = d, tick
+            elif tick - self.nav_ref_tick > pc["nav_stall_ticks"] * k:
+                self.nav_need = True      # 一定時間進路が進まない
+                self.nav_ref = None
+        if self.nav_need or not self.nav_path:
+            self.nav_path = g.path(me["x"], me["y"], goal[0], goal[1], flank, pc["nav_flank_px"])
+            self.nav_goal, self.nav_need = goal, False
+            self.nav_ref, self.nav_ref_tick = None, tick
+        wx, wy = self.nav_path[0]
+        if len(self.nav_path) == 1 and math.hypot(goal[0] - me["x"], goal[1] - me["y"]) < pc["cover_arrive"]:
+            return True
+        self._steer(it, me, dir_to(me["x"], me["y"], wx, wy), self.vmax * (pc["nav_speed_fraction"] if frac is None else frac))
+        return False
+
+    def _patrol_point(self, me):
+        W, H = self.W, self.H
+        sx, sy = self.start_pos
+        pts = [(W - sx, H - sy), (W * 0.25, H * 0.25), (W * 0.75, H * 0.75), (W * 0.25, H * 0.75), (W * 0.75, H * 0.25)]
+        return pts[self.patrol_idx % len(pts)]
+
+    def _hunt(self, it, me, tick, k):
+        """敵を見失った/最終確認位置が古い: 最終確認位置へ。着いても見えなければ巡回点へ（遮蔽物ありマップのみ）。"""
+        e, pc = self.enemy, self.pc
+        if e is not None and e["turn"] != self.hunt_dead_turn:
+            goal = (e["x"], e["y"])
+            if math.hypot(goal[0] - me["x"], goal[1] - me["y"]) < pc["hunt_arrive"]:
+                self.hunt_dead_turn = e["turn"]
+                self.nav_need = True
+                goal = self._patrol_point(me)
+        else:
+            goal = self._patrol_point(me)
+            if math.hypot(goal[0] - me["x"], goal[1] - me["y"]) < pc["hunt_arrive"]:
+                self.patrol_idx += 1
+                self.nav_need = True
+                goal = self._patrol_point(me)
+        self._goto(it, me, tick, k, goal)
+
+    # --------------------------------------------------------------- 遮蔽物戦術
+    def _clear(self, x, y):
+        """機体を置ける点か（アリーナ内・遮蔽物から機体半径＋余裕以上離れる）。"""
+        r = self.graph.r
+        return (r <= x <= self.W - r and r <= y <= self.H - r
+                and all(math.hypot(x - mp.closest_point(o, x, y)[0], y - mp.closest_point(o, x, y)[1]) >= r + 2.0
+                        for o in self.graph.obs))
+
+    def _hide_spot(self, o, E, dist_out):
+        """敵 E から見て遮蔽物 o の真裏（縁から dist_out 離れた点）。置けて射線が遮られる点でなければ None。"""
+        cx, cy = o["x"] + o["width"] / 2, o["y"] + o["height"] / 2
+        ux, uy = cx - E[0], cy - E[1]
+        n = math.hypot(ux, uy)
+        if n < 1e-6 or mp.seg_rect_t(E[0], E[1], E[0], E[1], o) is not None:
+            return None
+        ux, uy = ux / n, uy / n
+        half = min((o["width"] / 2) / abs(ux) if abs(ux) > 1e-9 else 1e18, (o["height"] / 2) / abs(uy) if abs(uy) > 1e-9 else 1e18)
+        for sc in (1.0, 0.7, 0.45):
+            hx, hy = cx + ux * (half + dist_out * sc), cy + uy * (half + dist_out * sc)
+            if self._clear(hx, hy) and not mp.has_line_of_sight(self.graph.obs, E[0], E[1], hx, hy, "projectile"):
+                return hx, hy
+        return None
+
+    def _shadow_lat(self, o, E, H):
+        """E→H を軸にした H の位置での影の左右端（左が正）。"""
+        ax, ay = H[0] - E[0], H[1] - E[1]
+        aH = math.hypot(ax, ay)
+        ax, ay = ax / aH, ay / aH
+        lo, hi = 1e9, -1e9
+        for sx, sy in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            rx, ry = o["x"] + sx * o["width"] - E[0], o["y"] + sy * o["height"] - E[1]
+            al, lat = rx * ax + ry * ay, -rx * ay + ry * ax
+            if al > 1.0:
+                lat = lat * aH / al
+            else:
+                lat = 1e9 if lat >= 0 else -1e9
+            lo, hi = min(lo, lat), max(hi, lat)
+        return lo, hi, (-ay, ax)
+
+    def _cover_plan(self, me, E, mode):
+        """最寄りの遮蔽物の裏 H と、そこから射線を通す peek 点 P を決める。無ければ None。"""
+        cv, pc = self.orders["cover"], self.pc
+        cd = cv["cover_distance"] if mode != "aggressive" else self.R + 25.0
+        best = None
+        for o in self.graph.obs:
+            if not o["blocks"].get("projectile"):
+                continue
+            H = self._hide_spot(o, E, cd)
+            if H is None:
+                continue
+            lo, hi, perp = self._shadow_lat(o, E, H)
+            if mode == "aggressive":
+                if math.hypot(E[0] - H[0], E[1] - H[1]) > math.hypot(E[0] - me["x"], E[1] - me["y"]) - 40.0:
+                    continue
+                P = None
+            else:
+                if min(hi, -lo) < self.R + pc["cover_min_shadow_half"]:
+                    continue
+                P, bestc = None, None
+                sgn = (cv["flank_preference"] - 0.5) * 2.0
+                for side in (1, -1):
+                    lat = hi + cv["peek_distance"] if side > 0 else lo - cv["peek_distance"]
+                    q = (H[0] + perp[0] * lat, H[1] + perp[1] * lat)
+                    if abs(lat) > 5000 or not self._clear(*q) or not mp.has_line_of_sight(self.graph.obs, E[0], E[1], q[0], q[1], "projectile"):
+                        continue
+                    c = math.hypot(q[0] - me["x"], q[1] - me["y"]) - sgn * side * 60.0
+                    if bestc is None or c < bestc:
+                        P, bestc = q, c
+                if P is None or math.hypot(E[0] - P[0], E[1] - P[1]) > pc["range_fraction"] * me["range"]:
+                    continue
+            score = math.hypot(H[0] - me["x"], H[1] - me["y"]) if mode != "aggressive" else math.hypot(E[0] - H[0], E[1] - H[1])
+            if best is None or score < best[0] - 1e-9:
+                best = (score, {"id": o["id"], "E": E, "H": H, "P": P})
+        return None if best is None else best[1]
+
+    def _cover_step(self, it, me, tick, k, e, age, dist, dmg_pct, retreating):
+        """遮蔽物戦術の移動。移動を決めたら True（通常の移動スタイルは使わない）。"""
+        cvo, pc = self.orders["cover"], self.pc
+        mode = cvo["use_cover"]
+        if mode == "off" or tick < self.cover_off_until or age > pc["cover_stale_ticks"] * k:
+            return False
+        E = (e["x"], e["y"])
+        if mode == "aggressive" and (retreating or dist <= self._tdist_cache * 1.2):
+            self.cv = None
+            return False
+        if mode == "opportunistic":
+            active = self.cv is not None
+            hit = dmg_pct >= pc["cover_hit_pct"]
+            blocked = not mp.has_line_of_sight(self.graph.obs, me["x"], me["y"], E[0], E[1], "projectile")
+            if hit or retreating or (not active and blocked):
+                self.opp_until = tick + pc["cover_hold_ticks"] * k
+            if tick > self.opp_until:
+                self.cv = None
+                return False
+        cv = self.cv
+        if cv is None:
+            cv = self.cv = {"plan": None, "state": "hide", "wait": 0, "total": 0, "peek_at": 0, "dmg_n": 0, "near_ticks": 0}
+        if cv["plan"] is None or math.hypot(E[0] - cv["plan"]["E"][0], E[1] - cv["plan"]["E"][1]) > pc["cover_replan_dist"] \
+                or (mode == "aggressive" and math.hypot(me["x"] - cv["plan"]["H"][0], me["y"] - cv["plan"]["H"][1]) < pc["cover_arrive"]):
+            cv["plan"] = self._cover_plan(me, E, mode)
+            self.nav_need = True
+        plan = cv["plan"]
+        if plan is None:
+            return False
+        cv["total"] += 1
+        patience = max(cvo["cover_patience"], 1) * k
+        H, P = plan["H"], plan["P"]
+        if mode == "aggressive":
+            target, row = H, "c:hop"
+        else:
+            if cv["state"] == "hide":
+                target, row = H, "c:hide"
+                ready = me["gun_heat"] <= 0 and me["fire_cooldown"] <= 0 and me["energy"] > 1.0
+                if ready and P is not None and cv["wait"] >= pc["cover_min_hide_ticks"] * k:
+                    cv["state"], cv["peek_at"], cv["dmg_n"] = "peek", tick, len(self.damage_events)
+            if cv["state"] == "peek":
+                target, row = P, "c:peek"
+                if (self.last_fire_tick >= cv["peek_at"] or tick - cv["peek_at"] > pc["cover_peek_max_ticks"] * k
+                        or len(self.damage_events) > cv["dmg_n"]):
+                    cv["state"], cv["wait"] = "hide", 0
+                    target, row = H, "c:hide"
+        near = math.hypot(target[0] - me["x"], target[1] - me["y"]) < pc["cover_arrive"]
+        if near:
+            cv["wait"] += 1
+            cv["near_ticks"] += 1
+        if cv["near_ticks"] > patience or cv["total"] > pc["cover_total_factor"] * patience + 90 * k:
+            self.cover_off_until = tick + pc["cover_cooldown_ticks"] * k      # 停滞防止: 通常の移動へ戻る
+            self.cv = None
+            self.rows["c:patience_exit"] += 1
+            return False
+        self.rows[row] += 1
+        if near and cv["state"] == "hide" and mode != "aggressive":
+            it.target_speed = 0.0          # 影の中で待つ
+            it.turn_rate = 0.0
+        else:
+            self._goto(it, me, tick, k, target, 1.0)
+        return True
+
+    def _orbit_safe(self, it, me, dist, tdist):
+        """周回。進行方向の少し先が遮蔽物に当たるなら周回方向を反転。両方向とも塞がれていれば False。"""
+        g, la = self.graph, self.pc["orbit_look_ahead"]
+        for _ in range(2):
+            self._orbit(it, me, dist, tdist)
+            h = math.radians(me["direction"] + it.turn_rate)
+            if g.visible(me["x"], me["y"], me["x"] + la * math.sin(h), me["y"] + la * math.cos(h)):
+                return True
+            self.orbit_dir *= -1
+        return False
 
     # --------------------------------------------------------------- 行1
     def _retreat_check(self, adv, own_pct, enemy_pct, dmg_pct):
@@ -133,6 +344,13 @@ class PilotBot(RefAIBot):
         obst = obs.obstacles
         it = Intent()
         self._note_events(obs)
+        nav_on = bool(obst) and od["cover"]["avoid_obstacles"]       # 遮蔽物なしマップでは経路探索コードを一切通らない
+        if nav_on:
+            if self.graph is None:
+                self.graph = NavGraph(obst, obs.arena, self.R, self.pc["nav_margin"])
+                self.start_pos = (me["x"], me["y"])
+            if any(ev["type"] == "hit_obstacle" for ev in obs.events):
+                self.nav_need = True          # 遮蔽物に接触
         for ev in obs.events:
             if ev["type"] == "hit_by_bullet":
                 self.damage_events.append((tick, ev["damage"]))
@@ -156,8 +374,20 @@ class PilotBot(RefAIBot):
             it.emp = od["aux"]["emp"] == "on"
             it.turn_rate = pc["search_turn_rate"]
             it.target_speed = pc["search_speed"]
+            if nav_on:
+                done = False
+                if e is not None and od["cover"]["use_cover"] != "off":
+                    self._tdist_cache = self._target_distance(me, 0.0)
+                    pct0 = 100.0 / me["hp_max"]
+                    cut0 = tick - pc["damage_window_ticks"] * k
+                    self.damage_events = [d for d in self.damage_events if d[0] > cut0]
+                    done = self._cover_step(it, me, tick, k, e, age, math.hypot(e["x"] - me["x"], e["y"] - me["y"]),
+                                            sum(d for _, d in self.damage_events) * pct0, False)
+                if not done:
+                    self.rows["2:hunt"] += 1
+                    self._hunt(it, me, tick, k)
             self._avoid_walls(it, me)
-            if obst:
+            if obst and od["cover"]["avoid_obstacles"]:
                 self._avoid_obstacles(it, me, obst)
             return it
 
@@ -184,32 +414,52 @@ class PilotBot(RefAIBot):
         style = self._style(adv, dmg_pct, wall_dist)
         tdist = self._target_distance(me, adv)
         aggr = self._aggression(adv, dist, tdist, enemy_pct, dmg_pct)
-        if retreating:
+        self._tdist_cache = tdist
+        covered = False
+        if nav_on and od["cover"]["use_cover"] != "off":
+            covered = self._cover_step(it, me, tick, k, e, age, dist, dmg_pct, retreating)
+        if covered:
+            self._avoid_walls(it, me)
+        elif retreating:
             self.rows["1:retreat"] += 1
             aggr = min(aggr, pc["retreat_aggression_cap"])
             self._steer(it, me, dir_to(me["x"], me["y"], ex, ey) + 180.0)
         else:
             self.rows["3:" + style] += 1
+            direct = not nav_on or self.graph.visible(me["x"], me["y"], px, py)
             if style == "chase":
                 if dist < tdist * 0.6:
-                    self._orbit(it, me, dist, tdist)
-                else:
+                    if direct:
+                        self._orbit_safe(it, me, dist, tdist) if nav_on else self._orbit(it, me, dist, tdist)
+                    else:
+                        self._goto(it, me, tick, k, (ex, ey))
+                elif direct:
                     self._steer(it, me, dir_to(me["x"], me["y"], px, py),
                                 self.vmax * (0.375 + 0.625 * aggr))
+                else:
+                    self._goto(it, me, tick, k, (ex, ey), (0.375 + 0.625 * aggr))   # 遮蔽物越し: 経由点経由で接近
             elif style == "seesaw":
                 if tick >= self.seesaw_until:
                     self.orbit_dir *= -1
                     self.seesaw_until = tick + pc["seesaw_period_ticks"] * k
-                self._orbit(it, me, dist, tdist)
+                if nav_on:
+                    if not self._orbit_safe(it, me, dist, tdist):
+                        self._goto(it, me, tick, k, (ex, ey))
+                else:
+                    self._orbit(it, me, dist, tdist)
             elif style == "wall":
                 self._wall(it, me)
             else:
-                self._orbit(it, me, dist, tdist)
+                if nav_on:
+                    if not self._orbit_safe(it, me, dist, tdist):
+                        self._goto(it, me, tick, k, (ex, ey))
+                else:
+                    self._orbit(it, me, dist, tdist)
             if style != "wall" or self._wall_stuck():
                 self._avoid_walls(it, me)
-        if retreating:
+        if retreating and not covered:
             self._avoid_walls(it, me)
-        if obst:
+        if obst and od["cover"]["avoid_obstacles"]:
             self._avoid_obstacles(it, me, obst)
 
         # ---- 補助: EMP（装備・間隔・射程の判定はエンジン側。ここは on/off だけ伝える）
@@ -241,5 +491,6 @@ class PilotBot(RefAIBot):
             power = min(want, me["firepower_max"], me["energy"] / me["fire_cost_mult"] - 0.1)   # コスト=威力×倍率
             if power >= 0.1:
                 it.fire = power
+                self.last_fire_tick = tick
                 self.rows["5:fire"] += 1
         return it

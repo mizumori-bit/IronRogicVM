@@ -99,7 +99,7 @@ m0 = mk(aux=[])
 check("6a 追加装甲板: energy_max +15", mk(aux=["追加装甲板"])["energy_max"] == m0["energy_max"] + 15,
       f"{m0['energy_max']}->{mk(aux=['追加装甲板'])['energy_max']}")
 check("6a2 aux無しの機体に aux_fx は付かない（後方互換）", "aux_fx" not in m0)
-check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.5.0")
+check("6b engine_version 付与（make-package）", pk.get("engine_version") == vm.ENGINE_VERSION == "0.6.0")
 old = dict(load(P("a.json"))); old.pop("engine_version"); dump(old, P("old.json"))
 rc, o, err = cli("fight", P("old.json"), P("b.json"))
 check("6b2 旧パッケージ(フィールド無し)との対戦は警告のみで続行", rc == 0 and "engine_version 不一致" in err and "0.1.0" in err and "warnings" in json.loads(o))
@@ -588,6 +588,94 @@ check("12h スポーンが遮蔽物内部にならない（120回）", bad == 0,
 pa_, pb_ = vm.load_package(P("ar.json")), vm.load_package(P("br.json"))
 o1_, o2_ = vm.fight(pa_, pb_), vm.fight(pa_, pb_)
 check("12i ruins での対戦が決定的", o1_["log_hash"] == o2_["log_hash"] and o1_["log_hash"] != r1["log_hash"], o1_["log_hash"][:12])
+
+# ===================================================== VM13: pilot の経路探索と遮蔽戦術
+print("--- 13 nav/cover")
+from nav import NavGraph
+def pilot_duel(mapid, oA, oB, seed=1, rounds=1, posA=None, posB=None, ticks=None):
+    md = mp.load_map(mapid)
+    mkspec = lambda n, b, pos: {"name": n, "build": b, **({"initial_position": {"x": pos[0], "y": pos[1], "direction": 90}} if pos else {})}
+    cfg = copy.deepcopy(cfg_)
+    if ticks: cfg["physics"]["round_max_seconds"] = ticks / 30
+    ba, bb = PilotBot(oA), PilotBot(oB)
+    (res, lg) = Engine(cfg, [mkspec("A", load(ex("build_striker.json")), posA), mkspec("B", load(ex("build_bulwark.json")), posB)],
+                       [ba, bb], seed=seed, tps=30, rounds=rounds, map_def=md).run()
+    return res, lg, ba, bb
+oS, oBk = load(ex("orders_striker.json")), load(ex("orders_bulwark.json"))
+with_cover = lambda o, **kw: {**copy.deepcopy(o), "cover": kw}
+# (a) 遮蔽物なしマップでは経路探索コードを通らない＋ハッシュ不変
+res_o, lg_o, pa_o, pb_o = pilot_duel("arena_open_01", oS, oBk, seed=7, rounds=3)
+check("13a1 arena_open_01 では NavGraph も遮蔽物戦術も一切使われない", pa_o.graph is None and pb_o.graph is None
+      and not any(k.startswith("c:") or k == "2:hunt" for k in list(pa_o.rows) + list(pb_o.rows)))
+check("13a2 arena_open_01 の log_hash が従来一致（striker vs bulwark seed 7、旧 7b1df365da8d）",
+      cli("fight", P("a.json"), P("b.json"))[1].find("7b1df365da8d") > 0)
+# 経路探索の単体
+G = NavGraph([BOX], (1200, 900), R_, 8.0)
+pth = G.path(300, 450, 900, 450)
+check("13b0 経路探索: 箱を迂回する経由点（直進不可・最後は目的地・各区間が遮蔽物と衝突しない）",
+      len(pth) >= 2 and pth[-1] == (900, 450) and all(G.visible(*a, *b) for a, b in zip([(300, 450)] + pth[:-1], pth)), str(pth))
+check("13b0b 同入力で同じ経路（決定性・同距離は固定タイブレーク）", G.path(300, 450, 900, 450) == pth and NavGraph([BOX], (1200, 900), R_, 8.0).path(300, 450, 900, 450) == pth)
+pl_, pr_ = G.path(300, 450, 900, 450, flank=1.0), G.path(300, 450, 900, 450, flank=-1.0)
+check("13b0c flank で左右の回り込みが変わる（+1=左=y大、-1=右=y小）", pl_[0][1] > 450 > pr_[0][1], f"{pl_[0]} {pr_[0]}")
+# (b) ruins: 中央の大型遮蔽物を挟んだ配置でも交戦距離に達して射撃が発生
+first = []
+for pa, pb in [((400, 450), (800, 450)), ((100, 450), (1100, 450)), ((800, 450), (400, 450))]:
+    res_b, lg_b, ba_, bb_ = pilot_duel("arena_ruins_01", oS, oBk, seed=3, posA=pa, posB=pb, ticks=1200)
+    shots = [t for t, e in evs(lg_b, "fire")] if evs(lg_b, "fire") else None
+    first.append((res_b["rounds"][0]["shots"], res_b["rounds"][0]["hits"], res_b["rounds"][0]["end"]))
+check("13b1 ruins: 中央の遮蔽物を挟んだ初期配置でも両機が撃つ（1200tick内・双方の射撃と命中あり）",
+      all(s[0][0] > 0 and s[0][1] > 0 and s[1][0] > 0 for s in first), str(first))
+# 遮蔽物に張り付かず到達（遮蔽戦術なし=off でも到達できる）
+res_b2, lg_b2, _, _ = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="off"), with_cover(oBk, use_cover="off"), seed=3, posA=(400, 450), posB=(800, 450), ticks=1200)
+check("13b2 use_cover=off（回避と到達のみ）でも交戦に至る", res_b2["rounds"][0]["shots"][0] > 0 and res_b2["rounds"][0]["shots"][1] > 0, str(res_b2["rounds"][0]["shots"]))
+# (c) 停滞しない
+def timeout_rate(mode, **kw):
+    to = tot = 0
+    for sd in range(1, 6):
+        r_, _, _, _ = pilot_duel("arena_ruins_01", with_cover(oS, use_cover=mode, **kw), oBk, seed=sd, rounds=3)
+        for x in r_["rounds"]:
+            tot += 1; to += x["end"] == "timeout"
+    return to, tot
+t_off, t_def, t_opp, t_agg = timeout_rate("off"), timeout_rate("defensive"), timeout_rate("opportunistic"), timeout_rate("aggressive")
+check("13c1 ruins: タイムアウト決着の割合が use_cover=off より増えない（defensive/opportunistic/aggressive）",
+      all(t[0] / t[1] <= t_off[0] / t_off[1] for t in (t_def, t_opp, t_agg)), f"off={t_off} def={t_def} opp={t_opp} agg={t_agg}")
+res_c, lg_c, ba_c, _ = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive", cover_patience=20), oBk, seed=2, rounds=2)
+run_, mx, prev = 0, 0, None
+for rec in lg_c["ticks"]:
+    b1 = next(b for b in rec["b"] if b["i"] == 1)
+    run_ = run_ + 1 if prev and prev[0] == rec["r"] and abs(b1["x"] - prev[1]) + abs(b1["y"] - prev[2]) < 0.3 else 0
+    mx = max(mx, run_); prev = (rec["r"], b1["x"], b1["y"])
+check("13c2 cover_patience=20 のとき、止まったまま待つ最長連続tickが patience を大きく超えない（超過で動き出す）",
+      mx <= 20 + 12 and ba_c.rows["c:patience_exit"] > 0, f"max_still={mx} exits={ba_c.rows['c:patience_exit']}")
+# 敵の最終確認位置が古くなったら探しに行く（hunt）
+check("13c3 敵を見失ったら最終確認位置へ探しに行く（2:hunt が使われる）", pa_o is not None and sum(1 for _ in [0]) and
+      pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive"), oBk, seed=2, rounds=1)[2].rows["2:hunt"] > 0)
+# (d) 旧orders（coverなし）
+ok_old, errs_old, norm_old = validate_orders(load(ex("orders_striker.json")))
+check("13d1 cover の無い旧ordersがそのまま有効で、既定値（opportunistic など）が補完される",
+      ok_old and "cover" not in load(ex("orders_striker.json")) and norm_old["cover"] == {"avoid_obstacles": True, "use_cover": "opportunistic",
+      "cover_distance": 180.0, "peek_distance": 80.0, "flank_preference": 0.5, "cover_patience": 60})
+check("13d2 cover の不正値は拒否（未知項目・列挙・範囲）", not validate_orders({"cover": {"use_cover": "x"}})[0]
+      and not validate_orders({"cover": {"flank_preference": 1.5}})[0] and not validate_orders({"cover": {"zzz": 1}})[0])
+check("13d3 旧ordersのパッケージ（a.json）が ruins でも戦える", cli("fight", P("ar.json"), P("br.json"))[0] == 0)
+# (e) off と defensive で挙動が変わる（遮蔽物の影にいる時間）
+def shadow_ticks(lg):
+    n = 0
+    for rec in lg["ticks"]:
+        b = {x["i"]: x for x in rec["b"]}
+        n += not mp.has_line_of_sight(M_ruins["obstacles"], b[1]["x"], b[1]["y"], b[2]["x"], b[2]["y"], "projectile")
+    return n
+sh = {}
+for mode in ("off", "defensive"):
+    sh[mode] = sum(shadow_ticks(pilot_duel("arena_ruins_01", with_cover(oS, use_cover=mode), oBk, seed=sd, rounds=2)[1]) for sd in range(1, 5))
+check("13e defensive の方が off より遮蔽物の影（射線が遮られている）にいる時間が長い", sh["defensive"] > sh["off"] * 1.3, str(sh))
+rows_def = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive"), oBk, seed=2, rounds=1)[2].rows
+check("13e2 defensive は隠れる(c:hide)と顔を出す(c:peek)の両方を行う", rows_def["c:hide"] > 0 and rows_def["c:peek"] > 0, f"{dict(rows_def)}")
+# (f) 決定性
+h1 = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive", flank_preference=0.8), with_cover(oBk, use_cover="aggressive"), seed=5, rounds=2)[1]
+h2 = pilot_duel("arena_ruins_01", with_cover(oS, use_cover="defensive", flank_preference=0.8), with_cover(oBk, use_cover="aggressive"), seed=5, rounds=2)[1]
+check("13f 同じ入力で2回実行して log_hash 一致（ruins・defensive vs aggressive）", vm.log_hash(h1) == vm.log_hash(h2) and h1["ticks"] == h2["ticks"], vm.log_hash(h1)[:12])
+check("13g ENGINE_VERSION が 0.6.0", vm.ENGINE_VERSION == "0.6.0")
 
 print("\nALL PASS" if ok_all else "\nFAILED")
 sys.exit(0 if ok_all else 1)
