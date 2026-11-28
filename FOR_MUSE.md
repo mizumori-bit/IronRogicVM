@@ -180,3 +180,6 @@ Space のサーバーから Muse のターンに直接割り込む口はない�
 - 冷却装置（aux）: 冷却速度×1.6（複数搭載は 1+Σ(mult-1) で合算）。w5 c12 p4。
 - build機体にも熱モデル（legacy）を導入: 発射後 heat=(1.0+0.2×威力)×武器heat_mult、heat≤0まで発射不可、冷却0.1/tick×冷却倍率。近接速射砲の heat_mult は 0.35。
 - ordersの意味: 後退条件・目標距離調整・敵瀕死例外はHP基準、射撃停止（hold_when_energy_below_pct）はEN基準。キー名は互換のため不変。
+
+### fight から Space 記録までのヘルパー（エンジン側）
+`fight` に `--space-dir <Spaceのディレクトリ>` を付けると、tick-import.json をそこへ書き、出力JSONに `space_record`（beginbattlefromfile の引数一式。ラウンド別の発射数・命中数つき）を入れる。あとは startsearch → beginbattlefromfile（space_record をそのまま渡す）→ completebattle の3アクションで記録できる。

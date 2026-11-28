@@ -168,7 +168,7 @@ def spec_of(pkg):
             "build": pkg["build"], "orders": pkg["orders"], "ai": {"type": "pilot"}}
 
 
-def fight(pa, pb, rounds=3, tps=30, me=None):
+def fight(pa, pb, rounds=3, tps=30, me=None, space_dir=None):
     if pa["seed"] != pb["seed"]:
         raise VMError(f"seed 不一致: {pa['name']}={pa['seed']} / {pb['name']}={pb['seed']}（対戦前に両者で決める）")
     if pa["name"] == pb["name"]:
@@ -211,6 +211,34 @@ def fight(pa, pb, rounds=3, tps=30, me=None):
     }
     if warnings:
         out["warnings"] = warnings
+    if space_dir is not None:
+        if me is None:
+            raise VMError("--space-dir には --me が必要（記録の主体が要る）")
+        mi = 0 if me == pa["name"] else 1
+        opp = pb if mi == 0 else pa
+        ticks = []
+        for t in log["ticks"]:
+            nt = {"r": t["r"], "t": t["t"],
+                  "b": [[b["i"], b["x"], b["y"], b["d"], b["g"], b["e"], b["rd"]] for b in t["b"]],
+                  "u": [[u["o"], u["x"], u["y"], u["p"]] for u in t.get("u", [])]}
+            if t.get("ev"):
+                nt["ev"] = t["ev"]
+            ticks.append(nt)
+        with open(os.path.join(space_dir, "tick-import.json"), "w", encoding="utf-8") as f:
+            json.dump({"ticksCompact": ticks, "tickStep": 1, "arena": log["arena"], "tps": tps, "myId": mi + 1}, f)
+        out["space_record"] = {
+            "opponentName": opp["name"],
+            "opponentRating": (rb, ra)[mi],
+            "oppBuild": opp["build"],
+            "seed": seed,
+            "logHash": out["log_hash"],
+            "myId": mi + 1,
+            "rounds": [{"winner": "me" if rd["winner"] == mi + 1 else "opp" if rd["winner"] else "draw",
+                        "myScore": rd["scores"][mi], "oppScore": rd["scores"][1 - mi],
+                        "myHp": rd["hp"][mi], "oppHp": rd["hp"][1 - mi],
+                        "myShots": rd["shots"][mi], "oppShots": rd["shots"][1 - mi],
+                        "myHits": rd["hits"][mi], "oppHits": rd["hits"][1 - mi]} for rd in result["rounds"]],
+        }
     if me is not None:
         pl = load_player(me)
         i = 0 if me == pa["name"] else 1
@@ -232,7 +260,7 @@ def main(argv=None):
     f = sub.add_parser("fight")
     f.add_argument("pkg_a"); f.add_argument("pkg_b")
     f.add_argument("--rounds", type=int, default=3); f.add_argument("--tps", type=int, default=30)
-    f.add_argument("--me")
+    f.add_argument("--me"); f.add_argument("--space-dir")
     s = sub.add_parser("status"); s.add_argument("name")
     a = ap.parse_args(argv)
     try:
@@ -246,7 +274,7 @@ def main(argv=None):
             else:
                 print(txt)
         elif a.cmd == "fight":
-            out = fight(load_package(a.pkg_a), load_package(a.pkg_b), a.rounds, a.tps, a.me)
+            out = fight(load_package(a.pkg_a), load_package(a.pkg_b), a.rounds, a.tps, a.me, a.space_dir)
             print(json.dumps(out, ensure_ascii=False, indent=1))
         else:
             print(json.dumps(load_player(a.name), ensure_ascii=False, indent=1))
